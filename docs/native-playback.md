@@ -1,11 +1,13 @@
-# Vessel native playback
+# Playback in the Zak Radio Android app
 
-Zak Radio shares one HTML media element across Radio, Library and Reader. When
-the page runs inside Vessel (the Android WebView host), `browser/src/native.rs`
-reports playback to the host over `window.ZakstakNativeBridge` so Vessel can
-hold a media foreground service, MediaSession notification and partial wake lock
-while the phone is locked. Chromium keeps HTML-media audio focus. Browsers
-without the bridge keep the plain MediaSession path.
+Radio, Library and Reader share one HTML audio element. The standalone Zak Radio
+Android app (`com.zakstak.radio`) loads the site in a WebView. The app provides
+`window.ZakstakNativeBridge` to the main frame at `https://music.home.zakstak.com`.
+
+`browser/src/native.rs` reports playback over that bridge so the app can run a
+foreground media service, show a media notification and hold a partial wake lock
+while the phone is locked. The WebView retains audio focus. Browsers without the
+bridge use the Media Session API when available.
 
 ## Messages
 
@@ -22,10 +24,10 @@ All messages are JSON with `schema: "zakstak.native.v1"`.
 Native transport controls arrive as a `zakstak-native-media-command` window
 event with `detail.command` set to `play`, `pause` or `stop`.
 
-Older hosts don't advertise the optional features. Then the page skips
-`media.prepare` and reports `buffering` as `paused`. If Play comes before the
-`capabilities` reply, the page waits up to one second for it, once per page
-load.
+If Play comes before the app replies with `capabilities`, the page waits up to
+one second for the reply, once per page load. The page sends `media.prepare`
+only when the app advertises `foregroundMediaPreparation`. Without
+`mediaBuffering`, it reports `buffering` as `paused`.
 
 ## Playback rules
 
@@ -53,10 +55,12 @@ load.
 - **Errors aren't playing.** A media error can stop audio without a pause event,
   so the page reports it as `paused`, or as `buffering` while Radio recovers.
 
-Vessel bounds continuous buffering on its side. This bridge does not replace the
-HTML player with a native player, and it doesn't keep playback alive if the
-WebView process dies.
+The app limits how long continuous buffering keeps its foreground service
+active. Playback stops if the WebView process dies.
 
 ## Device checks
 
-Locked-phone behavior needs a device check with the matching Vessel release.
+The Chromium test simulates the app's bridge. To check locked-phone playback,
+start a song in the Zak Radio Android app, lock the phone and let the station
+advance. Check that the notification follows the new song and that Pause, Play
+and Stop control playback. Repeat across two Reader segments.

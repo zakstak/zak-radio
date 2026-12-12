@@ -78,7 +78,7 @@ test("Radio, Library and Reader share a player across desktop and phone navigati
   }
 });
 
-test("Vessel handles a late reply, Stop and uninterrupted Reader seeking", async (t) => {
+test("Zak Radio handles late replies, Stop and Reader seeks with a simulated Android bridge", async (t) => {
   const { base } = await start(t);
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
@@ -98,6 +98,7 @@ test("Vessel handles a late reply, Stop and uninterrupted Reader seeking", async
     window.ZakstakNativeBridge = {
       postMessage(raw) {
         const message = JSON.parse(raw);
+        if (message.schema !== "zakstak.native.v1") return;
         outbound.push(message);
         if (message.type === "hello") {
           hostReply({

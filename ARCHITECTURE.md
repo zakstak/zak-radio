@@ -32,11 +32,14 @@ loads the generated wasm-bindgen module. The application lives under
 
 `router.rs` coordinates page navigation and overlay history. `player.rs` owns
 the shared dock, full player and audio element. `radio/`, `library/` and
-`reader/` manage their own views and playback state. `native.rs` bridges
-[Vessel playback](docs/native-playback.md). The shared crate supplies search
-matching and MP3 frame checks to both server and browser. The browser build
-optimizes the WebAssembly with Binaryen and produces Brotli and gzip variants.
-Clients that request ranges receive the uncompressed representation.
+`reader/` manage their own views and playback state. `native.rs` handles the
+browser Media Session API and the
+[Zak Radio Android app's playback bridge](docs/native-playback.md).
+
+The shared crate supplies search matching and MP3 frame checks to both server
+and browser. The browser build optimizes the WebAssembly with Binaryen and
+produces Brotli and gzip variants. Clients that request ranges receive the
+uncompressed representation.
 
 Self-hosted font subsets and their licenses live in `static/fonts/`.
 

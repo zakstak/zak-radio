@@ -1,5 +1,5 @@
-//! Vessel and Media Session are optional host APIs. All dynamic JS access is
-//! isolated here. Playback itself is always through the browser audio element.
+//! Optional playback controls for the Zak Radio Android app and the browser
+//! Media Session API. The shared HTML audio element always plays the audio.
 use crate::player::Owner;
 use crate::{dom::*, library, player, radio, reader};
 use futures::{
