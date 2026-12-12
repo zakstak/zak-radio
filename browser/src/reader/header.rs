@@ -413,7 +413,8 @@ pub(super) fn render(session: &Session) {
         item.author.clone().unwrap_or_default(),
         date(item.published_at.as_deref().unwrap_or_default()),
     ];
-    if playable {
+    // The narration bar already gives elapsed and total time.
+    if playable && (!ready || failed) {
         let suffix = if ready { "" } else { " narrated so far" };
         facts.push(format!("{}{suffix}", time(session.total())));
     }

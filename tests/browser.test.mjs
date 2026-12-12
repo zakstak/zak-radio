@@ -20,6 +20,11 @@ test("Radio, Library and Reader share a player across desktop and phone navigati
     await page.goto(base);
     await page.locator("#title").filter({ hasText: "Glass Harbor" }).waitFor();
     await page.locator("#emptyCover svg").waitFor();
+    await page.locator("#radioNext").press("Enter");
+    assert.equal(
+      await page.evaluate(() => document.activeElement.id),
+      "radioQueueTitle",
+    );
     await page.locator("#playPause").click();
     await page.waitForFunction(
       () => document.querySelector("audio")?.currentTime > 0,
@@ -31,6 +36,15 @@ test("Radio, Library and Reader share a player across desktop and phone navigati
       .first()
       .waitFor();
     assert.ok(await page.locator("#libraryJumpAll").isHidden());
+    const more = page.getByRole("button", { name: "More song filters" });
+    if (width === 390) {
+      await more.click();
+      await page.waitForFunction(
+        () => document.querySelector("#libraryFilterRow").scrollLeft > 0,
+      );
+    } else {
+      assert.ok(await more.isHidden());
+    }
     await page.locator("#librarySearch").fill("harbour");
     const cards = page.locator("#libraryTracks");
     await cards.getByText("Glass Harbor", { exact: true }).first().waitFor();

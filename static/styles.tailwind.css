@@ -237,6 +237,24 @@ html
   flex-shrink: 0;
 }
 
+.reader-filter-strip {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.reader-filter-strip .filter-row {
+  flex: 1;
+}
+
+.filter-step {
+  color: var(--zs-signal-readable);
+}
+
+.filter-step.at-end svg {
+  transform: rotate(180deg);
+}
+
 @media (min-width: 640px), (hover: hover) and (pointer: fine) {
   html {
     scrollbar-gutter: stable;
@@ -1645,17 +1663,17 @@ html:root[data-zs-theme="radio"] {
     @apply relative -mx-4 -mt-3 gap-4 px-4 pt-3 pb-1 sm:mx-0 sm:mt-0 sm:gap-5 sm:p-6;
     background:
       radial-gradient(
-        86% 74% at 10% 13%,
-        color-mix(in srgb, var(--art-tint) 28%, transparent),
-        transparent 72%
+        ellipse 66% 60% at 16% 19%,
+        color-mix(in srgb, var(--art-tint) 36%, transparent),
+        transparent 76%
       ),
       linear-gradient(
         to bottom,
-        color-mix(in srgb, var(--art-tint) 15%, var(--zs-canvas)),
-        var(--zs-surface) 72%,
+        color-mix(in srgb, var(--art-tint) 18%, var(--zs-canvas)),
+        var(--zs-surface) 68%,
         var(--zs-canvas)
       );
-    transition: --art-tint 900ms ease;
+    transition: --art-tint 560ms ease-out;
   }
   .radio-secondary {
     @apply grid min-w-0 content-start gap-5;
@@ -1869,6 +1887,21 @@ html:root[data-zs-theme="radio"] {
   }
   .cover-image {
     @apply block size-full object-cover;
+  }
+  .cover-image:not(.is-decoded) {
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .cover-image.is-decoded,
+    .cover-fallback .sleeve {
+      animation: cover-arrive 280ms ease-out;
+    }
+    @keyframes cover-arrive {
+      from {
+        opacity: 0;
+        transform: scale(1.03);
+      }
+    }
   }
   .cover-fallback {
     @apply size-full place-items-center bg-radio-panel;
@@ -2249,7 +2282,7 @@ html:root[data-zs-theme="radio"] {
       content: none;
     }
     .station-button svg {
-      display: none;
+      @apply size-4;
     }
     /* Phones: Skip is the last of the transport icons, so the row fits. */
     .station-controls.is-temporary #next {
@@ -2468,13 +2501,65 @@ html:root[data-zs-theme="radio"] {
 
 .radio-next {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  text-align: left;
   gap: 10px;
-  margin: -2px 0 2px;
+  padding: 6px 12px 6px 6px;
+  border: 1px solid var(--zs-line-soft);
+  background: color-mix(in srgb, var(--art-tint) 6%, var(--zs-surface));
+  border-radius: var(--zs-radius-control);
+  cursor: pointer;
   color: var(--zs-frost-mid);
   font-size: 13px;
   line-height: 20px;
-  overflow-wrap: anywhere;
+  transition:
+    background-color 150ms,
+    border-color 150ms;
+}
+
+.radio-next:is(:hover, :focus-visible) {
+  background: var(--zs-surface-hover);
+  border-color: var(--zs-signal-readable);
+}
+
+.next-art {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: 6px;
+}
+
+.next-art img {
+  @apply size-full object-cover;
+}
+
+.next-song {
+  @apply truncate;
+}
+
+.next-queue {
+  @apply ml-auto inline-flex shrink-0 items-center gap-1 font-semibold;
+  color: var(--zs-signal-readable);
+}
+
+.next-queue svg {
+  @apply size-[18px] fill-none stroke-current stroke-[1.8];
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .radio-next {
+    padding-block: 0;
+    margin-block: -4px;
+  }
+  .next-art {
+    width: 26px;
+    height: 26px;
+  }
 }
 
 .next-label {
@@ -2485,7 +2570,7 @@ html:root[data-zs-theme="radio"] {
 }
 
 .radio-next strong {
-  font-weight: 500;
+  font-weight: 600;
   color: var(--zs-frost);
 }
 
@@ -3159,6 +3244,47 @@ html:root[data-zs-theme="radio"] {
     padding: 0;
     font-size: 12px;
     line-height: 18px;
+  }
+}
+
+.station-controls.is-main:not(.is-offline) .station-controls-head {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  min-height: 20px;
+}
+
+.station-controls.is-main .station-controls-title::after {
+  content: none;
+}
+
+.station-controls.is-main:not(.is-offline) .station-controls-note {
+  @apply sr-only;
+}
+
+.station-controls.is-main:not(.is-offline) .station-presence {
+  flex: 0 0 auto;
+  padding: 0;
+  margin: 0 0 0 auto;
+}
+
+@media (max-width: 639px),
+  (orientation: landscape) and (max-height: 500px),
+  (min-width: 1024px) and (max-width: 1119px) {
+  .station-controls.is-silent-resume:not(.is-temporary)
+    .station-controls-buttons {
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  }
+  .station-controls.is-silent-resume:not(.is-temporary) .station-button {
+    padding-inline: 4px;
+    gap: 4px;
+  }
+}
+
+@media (max-width: 374px) {
+  .station-controls.is-silent-resume:not(.is-temporary) #stationPauseIcon {
+    display: none;
   }
 }
 
@@ -4499,7 +4625,7 @@ html:root[data-zs-theme="radio"] {
      scrolls sideways when it doesn't fit, with a fade at the edge that has
      more. Nothing hides behind a menu. */
   .library-filters {
-    @apply mb-4 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2;
+    @apply mb-4 flex min-w-0 items-center;
   }
   .library-filters > .filter-row {
     @apply min-w-0 flex-1;
@@ -5559,6 +5685,59 @@ html:root[data-zs-theme="radio"] {
   position: relative;
 }
 
+.upload-sign-in {
+  color: var(--zs-signal-readable);
+}
+
+.track-card:not(.is-list).is-playing .track-card-play,
+.track-card.is-list.is-playing .track-card-preview {
+  background: var(--zs-signal);
+  color: var(--zs-canvas);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .track-card:not(.is-list):is(:hover, :focus-within) {
+    border-color: var(--zs-signal-readable);
+    background: var(--zs-surface-raised);
+  }
+  .track-card:not(.is-list):is(:hover, :focus-within) .track-card-play {
+    background: var(--zs-signal-readable);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .track-card-play,
+  .listen-button,
+  .reader-resume,
+  .station-button,
+  .filter-chip,
+  .track-action {
+    transition:
+      background-color 150ms,
+      border-color 150ms,
+      color 150ms,
+      scale 120ms;
+  }
+  :is(
+      .track-card-play,
+      .listen-button,
+      .reader-resume,
+      .station-button,
+      .filter-chip,
+      .track-action
+    ):enabled:active {
+    scale: 0.97;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .track-card:not(.is-list) .track-cover-fallback {
+      transition: transform 240ms ease-out;
+    }
+    .track-card:not(.is-list):is(:hover, :focus-within) .track-cover-fallback {
+      transform: scale(1.035);
+    }
+  }
+}
+
 .track-card:not(.is-list) .track-card-more {
   position: absolute;
   right: 4px;
@@ -5689,6 +5868,13 @@ html:root[data-zs-theme="radio"] {
 }
 
 @media (max-width: 639px) {
+  .library-heading:has(.upload-sign-in:not([hidden])) {
+    row-gap: 0;
+    margin-bottom: 4px;
+  }
+  .upload-sign-in {
+    margin-left: -12px;
+  }
   .library-intro {
     flex-basis: 100%;
     flex-direction: row;
@@ -5995,7 +6181,7 @@ html:root[data-zs-theme="radio"] {
   .reader-item {
     @apply mx-auto grid max-w-[760px] grid-cols-1 content-start gap-y-4 sm:gap-y-6;
     grid-template-areas: "back" "head" "listening" "text";
-    --reader-base: 17px;
+    --reader-base: 18px;
     --reader-scale: 1;
     --reader-leading: 1.7;
     --reader-page: transparent;
@@ -6414,7 +6600,9 @@ html:root[data-zs-theme="radio"] {
   }
   .reader-segment {
     color: var(--reader-ink);
-    @apply relative -mx-3 my-1.5 px-3 py-1 whitespace-pre-wrap transition-colors;
+    @apply relative -mx-3 my-2 px-3 py-1.5 whitespace-pre-wrap transition-colors;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
     border-radius: var(--zs-radius-control);
     scroll-margin-top: 88px;
     scroll-margin-bottom: calc(var(--bottom-chrome) + 24px);
@@ -6439,8 +6627,15 @@ html:root[data-zs-theme="radio"] {
     color: var(--reader-muted);
   }
   .reader-segment.is-current {
-    background: var(--reader-mark);
+    background: linear-gradient(
+      to right,
+      var(--reader-mark),
+      color-mix(in srgb, var(--reader-mark) 45%, transparent)
+    );
     box-shadow: inset 3px 0 0 var(--reader-rule);
+  }
+  .reader-item:has(.reader-resume.is-playing) .reader-segment.is-current {
+    background: var(--reader-mark);
   }
   .reader-figure {
     @apply mx-0 my-7 overflow-hidden border border-radio-line bg-radio-panel font-sans;
@@ -6484,6 +6679,10 @@ html:root[data-zs-theme="radio"] {
     gap: 8px;
     color: var(--reader-muted);
     font-size: 13px;
+    padding: 12px 14px 14px;
+    background: color-mix(in srgb, var(--reader-muted) 7%, transparent);
+    border: 1px solid color-mix(in srgb, var(--reader-muted) 20%, transparent);
+    border-radius: var(--zs-radius-surface);
   }
   .reader-progress-label {
     @apply inline-flex items-center gap-2 font-semibold;
@@ -6623,7 +6822,8 @@ html:root[data-zs-theme="radio"] {
       margin-bottom: 8px;
     }
     .reader-segment:not(.is-quote) {
-      @apply -mx-2 px-2;
+      margin-inline: 0;
+      padding-inline: 12px;
     }
     .reader-eyebrow {
       display: none;
@@ -6746,7 +6946,7 @@ html:root[data-zs-theme="radio"] {
     .reader-block:hover > .segment-play {
       @apply opacity-100;
     }
-    .reader-segment.is-playable:hover {
+    .reader-segment.is-playable:not(.is-current):hover {
       background: var(--reader-hover);
     }
   }
@@ -6866,10 +7066,6 @@ html:root[data-zs-theme="radio"] {
       position: sticky;
       top: 80px;
       align-self: start;
-      padding: 12px 14px 16px;
-      background: color-mix(in srgb, var(--reader-muted) 7%, transparent);
-      border: 1px solid color-mix(in srgb, var(--reader-muted) 20%, transparent);
-      border-radius: var(--zs-radius-surface);
     }
     .reader-listening p {
       grid-column: 1 / -1;

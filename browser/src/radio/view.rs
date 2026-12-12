@@ -273,21 +273,13 @@ pub(super) fn listener() {
         ("Listen live", "Connection lost · Radio keeps trying")
     } else if live() {
         ("Listen live", "On this device only")
-    } else if control() && main {
-        (
-            "Resume and listen",
-            "Paused · resumes All songs for everyone",
-        )
-    } else if control() && number(&s["position"]) < 0.5 {
+    } else if control() && !main && number(&s["position"]) < 0.5 {
         (
             "Start and listen",
-            "Not started · starts it for anyone listening",
+            "Plays here and starts the station for all",
         )
     } else if control() {
-        (
-            "Resume and listen",
-            "Paused · resumes it for anyone listening",
-        )
+        ("Resume and listen", "Plays here and resumes for everyone")
     } else if waiting {
         (
             "Stop waiting",
@@ -310,6 +302,20 @@ pub(super) fn listener() {
     class(&id("playPause"), "is-waiting", waiting);
     class(&id("playIcon"), "hidden", listening || waiting);
     class(&id("pauseIcon"), "hidden", !(listening || waiting));
+    // Shared playback leaves the listener's intent unchanged. Someone who
+    // was tuned in before a station pause will hear it when it resumes.
+    let silent = !live() && read(|r| matches!(r.intent, Intent::Silent | Intent::Stopped));
+    class(&id("stationControls"), "is-silent-resume", silent);
+    text(
+        "stationPauseLabel",
+        if live() {
+            "Pause station"
+        } else if silent {
+            "Resume without listening"
+        } else {
+            "Resume station"
+        },
+    );
     lyrics::sheet_controls();
 }
 fn controls(s: &Value, ready: bool) {
@@ -338,11 +344,12 @@ fn controls(s: &Value, ready: bool) {
     show("stationControls", owned && ready);
     show("stationListenOnly", ready && !owned);
     class(&id("stationControls"), "is-temporary", temporary);
+    class(&id("stationControls"), "is-main", main);
     class(&id("stationControls"), "is-offline", !connected());
     text(
         "stationControlsTitle",
         if main {
-            "Shared controls"
+            "For everyone"
         } else if temporary {
             "Your temporary station"
         } else {
@@ -360,14 +367,6 @@ fn controls(s: &Value, ready: bool) {
         },
     );
     let block = !ready || !owned || empty(s) || !connected();
-    text(
-        "stationPauseLabel",
-        if live() {
-            "Pause for everyone"
-        } else {
-            "Resume for everyone"
-        },
-    );
     attr(
         "stationPause",
         "data-action",
@@ -566,6 +565,9 @@ fn queue(s: &Value) {
         };
         let title = title(&track);
         if index == 0 {
+            let preview = id("radioNextArt");
+            preview.set_text_content(None);
+            append(&preview, &artwork(&track));
             text("radioNextTitle", &title);
             text("radioNextArtist", &byline(&track));
             show("radioNext", true);
@@ -808,6 +810,11 @@ fn setting(field: &'static str, value: Value) {
 }
 pub(super) fn init() {
     click("playPause", |_| super::toggle());
+    click("radioNext", |_| {
+        let title = id("radioQueueTitle");
+        focus(&title);
+        title.scroll_into_view();
+    });
     click("stationPause", |_| shared());
     click("next", |_| skip());
     click("prev", |_| request(json!({"action":"prev"})));

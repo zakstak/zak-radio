@@ -330,7 +330,74 @@ fn dismiss(run: bool) {
         action();
     }
 }
+
+// Keep the chips swipeable, with a keyboard and pointer shortcut to the
+// ones outside the viewport. At the end the same button returns to All.
+fn filter_strip(button: Element) {
+    let Some(row) = button.previous_element_sibling() else {
+        return;
+    };
+    let label = button.get_attribute("aria-label").unwrap_or_default();
+    let direction = {
+        let row = row.clone();
+        let button = button.clone();
+        move || {
+            let end = row.scroll_left() + row.client_width() >= row.scroll_width() - 1;
+            class(&button, "at-end", end);
+            attribute(
+                &button,
+                "aria-label",
+                if end { "Back to first filter" } else { &label },
+            );
+        }
+    };
+    let resize = {
+        let row = row.clone();
+        let button = button.clone();
+        let direction = direction.clone();
+        Closure::<dyn FnMut()>::new(move || {
+            // Account for the space the button itself takes when shown.
+            let fits = row.scroll_width() <= row.client_width() + button.client_width();
+            toggle(&button, "hidden", fits);
+            direction();
+        })
+    };
+    if let Ok(observer) = web_sys::ResizeObserver::new(resize.as_ref().unchecked_ref()) {
+        // The button changes the row's width. Observe the stable outer
+        // strip instead so showing the button never retriggers this callback.
+        if let Some(strip) = row.parent_element() {
+            observer.observe(&strip);
+        }
+        for chip in all(&format!("#{} .filter-chip", row.id())) {
+            observer.observe(&chip);
+        }
+        resize.forget();
+    }
+    on(&row, "scroll", move |_| direction());
+    on(&button, "click", move |_| {
+        let left = row.scroll_left() + row.client_width();
+        let options = web_sys::ScrollToOptions::new();
+        options.set_left(if left >= row.scroll_width() - 1 {
+            0.
+        } else {
+            f64::from(left - 44)
+        });
+        if window()
+            .match_media("(prefers-reduced-motion: no-preference)")
+            .ok()
+            .flatten()
+            .is_some_and(|m| m.matches())
+        {
+            options.set_behavior(web_sys::ScrollBehavior::Smooth);
+        }
+        row.scroll_to_with_scroll_to_options(&options);
+    });
+}
+
 pub fn init() {
+    for button in all(".filter-step") {
+        filter_strip(button);
+    }
     on(&document(), "click", |e| {
         if closest(&e, ".snackbar-action, .snackbar-close").is_some() {
             dismiss(closest(&e, ".snackbar-action").is_some());

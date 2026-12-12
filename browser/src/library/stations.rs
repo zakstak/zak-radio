@@ -308,7 +308,7 @@ pub(super) fn render() {
                 &el(
                     "p",
                     "",
-                    "Make one to keep songs you like playing on Radio: a temporary station, a hand-picked station, or a filter station.",
+                    "Pick songs or save a filter to start your own station.",
                 ),
             );
         }

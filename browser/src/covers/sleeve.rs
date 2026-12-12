@@ -16,12 +16,60 @@ const PALETTES: [[&str; 5]; 8] = [
     ["#072841", "#0b8694", "#9de6cb", "#e2ffdf", "#071c33"],
 ];
 
+// The sky varies independently of the landscape and palette.
+fn sky_object(art: &mut String, variant: u32, x: i32, y: i32, radius: i32) {
+    match variant {
+        0 => {
+            let _ = write!(
+                art,
+                r#"<path transform="translate({x} {y})" d="M-8-29a28 28 0 1 0 33 34 24 24 0 0 1-33-34Z"/>"#
+            );
+        }
+        1 => {
+            let _ = write!(
+                art,
+                r#"<g transform="translate({x} {y}) rotate(-22)">
+                <circle r="29"/><g fill="none" stroke="currentColor">
+                <ellipse rx="57" ry="9" stroke-width="3"/>
+                <ellipse rx="64" ry="12"/></g></g>"#
+            );
+        }
+        _ => {
+            let _ = write!(art, r#"<circle cx="{x}" cy="{y}" r="{radius}"/>"#);
+        }
+    }
+}
+
+fn skyline(art: &mut String, ink: &str, pick: &mut impl FnMut(i32) -> i32) {
+    for (base, opacity) in [(78, ".45"), (98, "1")] {
+        let mut x = 0;
+        while x < 200 {
+            let width = 8 + pick(16);
+            let y = base + pick(46);
+            let _ = write!(
+                art,
+                r#"<path fill="{ink}" opacity="{opacity}" d="M{x} 200V{y}h{width}V200Z"/>"#
+            );
+            if base == 98 {
+                art.push_str(r#"<path opacity=".62" d=""#);
+                for row in (y + 5..174).step_by(6) {
+                    let _ = write!(art, "M{} {row}h2v2h-2Z", x + 2 + pick(width - 5));
+                }
+                art.push_str(r#""/>"#);
+            }
+            x += width;
+        }
+    }
+}
+
 pub fn paint(target: &Element, key: &str) -> &'static str {
     let mut seed = key.bytes().fold(0x811c9dc5_u32, |n, b| {
         (n ^ u32::from(b)).wrapping_mul(0x01000193)
     });
     let [zenith, sky, horizon, sun, ink] = PALETTES[seed as usize % PALETTES.len()];
     let scene = seed % 3;
+    let variant = (seed >> 8) % 4;
+    let city = (seed >> 16).is_multiple_of(5);
     let mut pick = |n: i32| {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
         (seed >> 8) as i32 % n
@@ -47,13 +95,16 @@ pub fn paint(target: &Element, key: &str) -> &'static str {
 
     // Only palette constants and numeric coordinates enter the markup.
     let mut art = format!(
-        r#"<svg class="sleeve" viewBox="0 0 200 200" aria-hidden="true" fill="{sun}"><circle cx="{x}" cy="{y}" r="{radius}"/><path opacity=".8" d=""#
+        r#"<svg class="sleeve" viewBox="0 0 200 200" aria-hidden="true" color="{sun}" fill="{sun}"><path opacity=".8" d=""#
     );
     for _ in 0..36 {
         let _ = write!(art, "M{} {}h1v1h-1z", pick(200), pick(63));
     }
     art.push_str(r#""/>"#);
-    if scene == 2 {
+    sky_object(&mut art, variant, x, y, radius);
+    if city {
+        skyline(&mut art, ink, &mut pick);
+    } else if scene == 2 {
         // Wind-shaped dunes and a fine crest of reflected light.
         for i in 0..6 {
             let peak = 20 + pick(61);

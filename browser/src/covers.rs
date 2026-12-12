@@ -68,6 +68,9 @@ pub fn load(image: &Element, src: &str) {
     if image.get_attribute("data-cover-url").as_deref() == Some(src) {
         return;
     }
+    if image.id() == "cover" {
+        class(image, "is-decoded", false);
+    }
     attribute(image, "data-cover-url", src);
     enqueue(Job {
         image: image.clone().unchecked_into(),
@@ -102,6 +105,7 @@ async fn download(mut job: Job) {
         });
     } else if image.id() == "cover" {
         if loaded {
+            class(image, "is-decoded", true);
             crate::native::artwork(job.src, image);
             style(
                 &document().document_element().unwrap(),
