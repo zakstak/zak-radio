@@ -1,7 +1,7 @@
 # Vessel native playback
 
 Zak Radio shares one HTML media element across Radio, Library and Reader. When
-the page runs inside Vessel (the Android WebView host), `static/platform.js`
+the page runs inside Vessel (the Android WebView host), `browser/src/native.rs`
 reports playback to the host over `window.ZakstakNativeBridge` so Vessel can
 hold a media foreground service, MediaSession notification and partial wake lock
 while the phone is locked. Chromium keeps HTML-media audio focus. Browsers
@@ -34,10 +34,10 @@ load.
   a locked phone keeps foreground protection between tracks. Reader does the
   same between segments: when it claims the next segment and will start it once
   it loads, it reports `buffering`. At the end of an item it reports `paused`.
-- **Prepare before play.** Before starting a paused element, `ZakAudio.play()`
+- **Prepare before play.** Before starting a paused element, `player::play()`
   waits for `media.ready`. It checks again that the play is still wanted when
   the reply arrives. A rejected or timed-out preparation leaves Radio paused.
-- **Explicit Pause wins.** `ZakAudio.pause()` cancels an in-flight play. It also
+- **Explicit Pause wins.** `player::pause()` cancels an in-flight play. It also
   cancels a start that Reader deferred until the next segment's metadata loads.
 - **Old starts cannot change a new start.** After Pause, an owner or source
   change, or another Play, a late result from the old `play()` cannot suspend

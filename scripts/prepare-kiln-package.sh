@@ -2,14 +2,15 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 [--output DIRECTORY] [--goarch ARCH] [--timed-lyrics-root DIRECTORY] [--upload-identity-header HEADER] [--allowed-hosts HOSTS --allowed-origins ORIGINS --trusted-proxies NETWORKS --trusted-ingress NETWORKS]" >&2
+  echo "usage: $0 [--output DIRECTORY] [--arch amd64|arm64] [--timed-lyrics-root DIRECTORY] [--upload-identity-header HEADER] [--allowed-hosts HOSTS --allowed-origins ORIGINS --trusted-proxies NETWORKS --trusted-ingress NETWORKS]" >&2
   exit 2
 }
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+export PATH="$repo_root/target/browser-tools/bin:$PATH"
 output=""
 output_explicit=0
-goarch="${ZAK_RADIO_KILN_GOARCH:-amd64}"
+arch="${ZAK_RADIO_KILN_ARCH:-${ZAK_RADIO_KILN_GOARCH:-amd64}}"
 allowed_hosts="loopback"
 allowed_origins="loopback"
 trusted_proxies=""
@@ -26,9 +27,9 @@ while [[ "$#" -gt 0 ]]; do
       output_explicit=1
       shift 2
       ;;
-    --goarch)
+    --arch | --goarch)
       [[ "$#" -ge 2 ]] || usage
-      goarch="$2"
+      arch="$2"
       shift 2
       ;;
     --allowed-hosts)
@@ -87,7 +88,7 @@ if [[ -n "$timed_lyrics_root" ]]; then
   done < <(find "$timed_lyrics_root" -mindepth 1 -maxdepth 1 -type f -printf '%f\n')
 fi
 
-[[ "$goarch" =~ ^[a-z0-9]+$ ]] || usage
+[[ "$arch" =~ ^[a-z0-9_]+$ ]] || usage
 [[ "$allowed_hosts" =~ ^[A-Za-z0-9.,:_-]+$ ]] || usage
 [[ "$allowed_origins" =~ ^[A-Za-z0-9.,:/_-]+$ ]] || usage
 [[ -z "$trusted_proxies" || "$trusted_proxies" =~ ^[A-Fa-f0-9.,:/]+$ ]] || usage
@@ -126,13 +127,34 @@ if [[ "$output_explicit" == "1" ]]; then
   esac
 fi
 
-for source_dir in cmd internal static; do
+case "$arch" in
+  amd64 | x86_64) target=x86_64-unknown-linux-musl ;;
+  arm64 | aarch64) target=aarch64-unknown-linux-musl ;;
+  *) usage ;;
+esac
+
+# Bundled SQLite uses a target C compiler in addition to the Rust standard library.
+if [[ "$target" != "$(uname -m)-unknown-linux-musl" ]]; then
+  compiler_variable="CC_${target//-/_}"
+  compiler="${!compiler_variable:-${target%-unknown-linux-musl}-linux-musl-gcc}"
+  command -v "$compiler" >/dev/null || {
+    echo "Cross-compiling for $target requires $compiler or $compiler_variable." >&2
+    exit 1
+  }
+  export "$compiler_variable=$compiler"
+  linker_variable="CARGO_TARGET_${target^^}_LINKER"
+  linker_variable="${linker_variable//-/_}"
+  export "$linker_variable=${!linker_variable:-$compiler}"
+fi
+for source_dir in src shared browser/src static; do
   if find "$repo_root/$source_dir" -mindepth 1 \
     \( -type l -o \( ! -type f ! -type d \) \) -print -quit | grep -q .; then
     echo "$source_dir package inputs must contain only regular files and directories" >&2
     exit 1
   fi
 done
+
+"$repo_root/scripts/build-browser.sh" >&2
 
 scratch="$(mktemp -d)"
 staging=""
@@ -148,8 +170,10 @@ source_identity="$scratch/SOURCE.IDENTITY"
 (
   cd "$repo_root"
   {
-    printf 'goos=linux\n'
-    printf 'goarch=%s\n' "$goarch"
+    printf 'target=%s\n' "$target"
+    rustc --version
+    wasm-bindgen --version
+    printf 'arch=%s\n' "$arch"
     printf 'allowed_hosts=%s\n' "$allowed_hosts"
     printf 'allowed_origins=%s\n' "$allowed_origins"
     printf 'trusted_proxies=%s\n' "$trusted_proxies"
@@ -165,8 +189,8 @@ source_identity="$scratch/SOURCE.IDENTITY"
       printf 'timed_lyrics=none\n'
     fi
     {
-      printf '%s\0' go.mod go.sum scripts/prepare-kiln-package.sh
-      find cmd internal -type f ! -name '*_test.go' -print0
+      printf '%s\0' Cargo.toml Cargo.lock rust-toolchain.toml package.json package-lock.json browser/Cargo.toml browser/Cargo.lock scripts/{prepare-kiln-package,build-browser}.sh
+      find src shared browser/src -type f -print0
       find static -type f -print0
     } |
       LC_ALL=C sort -z |
@@ -184,8 +208,8 @@ mkdir -p "$staging_parent"
 staging="$(mktemp -d "$staging_parent/.zak-radio-kiln.XXXXXX")"
 
 install -m 0644 "$source_identity" "$staging/SOURCE.IDENTITY"
-schema_version="$(sed -n 's/^const currentSchemaVersion = //p' \
-  "$repo_root/internal/application/migration_schema.go")"
+schema_version="$(sed -n 's/^pub const VERSION: i64 = \([0-9]*\);$/\1/p' \
+  "$repo_root/src/db.rs")"
 [[ "$schema_version" =~ ^[0-9]+$ ]] || {
   echo "could not determine the application schema version" >&2
   exit 1
@@ -194,24 +218,23 @@ printf '%s\n' "$schema_version" >"$staging/SCHEMA_VERSION"
 
 (
   cd "$repo_root"
-  CGO_ENABLED=0 GOOS=linux GOARCH="$goarch" \
-    go build -mod=mod -trimpath \
-    -ldflags="-s -w -X zak-radio/internal/application.releaseIdentity=$release_id" \
-    -o "$scratch/zak-radio" ./cmd/zak-radio
+  target_dir="${CARGO_TARGET_DIR:-$repo_root/target}"
+  ZAK_RADIO_RELEASE="$release_id" cargo build --locked --release --target "$target" --target-dir "$target_dir"
+  install -m 0755 "$target_dir/$target/release/zak-radio" "$scratch/zak-radio"
 )
 chmod 0755 "$scratch/zak-radio"
 tar --format=ustar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner \
-  -czf "$staging/zak-radio.tar.gz" -C "$scratch" zak-radio
+  -cf - -C "$scratch" zak-radio | gzip -n -9 >"$staging/zak-radio.tar.gz"
 chmod 0644 "$staging/zak-radio.tar.gz"
 
 install -d -m 0755 "$staging/static"
-rsync --archive --safe-links --exclude styles.tailwind.css \
-  "$repo_root/static/" "$staging/static/"
+cp -R "$repo_root/static/." "$staging/static/"
+rm -f "$staging/static/styles.tailwind.css"
 find "$staging/static" -type d -exec chmod 0755 {} +
 find "$staging/static" -type f -exec chmod 0644 {} +
 install -d -m 0755 "$staging/timed-lyrics"
 if [[ -n "$timed_lyrics_root" ]]; then
-  rsync --archive --safe-links "$timed_lyrics_root/" "$staging/timed-lyrics/"
+  cp -R "$timed_lyrics_root/." "$staging/timed-lyrics/"
 fi
 find "$staging/timed-lyrics" -type f -exec chmod 0644 {} +
 

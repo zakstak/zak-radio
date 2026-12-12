@@ -4,7 +4,7 @@
 
 @source "./index.html";
 
-@source "./*.js";
+@source "../browser/src/**/*.{rs,html}";
 
 /* Self-hosted faces. Noto Sans is the interface face, Noto Serif carries
    long-form reading and display headings, and JetBrains Mono is reserved for
@@ -152,15 +152,15 @@
 }
 
 :root {
-  /* Height of the docked player; player.js keeps it current. */
+  /* Measured dock height. */
   --player-height: 0px;
   /* Phones put navigation in a tab bar at the bottom. */
   --tabbar-height: 0px;
-  /* Everything fixed at the bottom: the dock and the tab bar. player.js
+  /* Everything fixed at the bottom: the dock and the tab bar. The player
      measures it; this is the value before it does. */
   --bottom-chrome: calc(var(--player-height) + var(--tabbar-height));
   /* A notification sits this far above the bottom chrome. While one shows,
-     player.js sets --notice-space to its height and a gap above and below,
+     the player sets --notice-space to its height and a gap above and below,
      and pages reserve it so it never covers their last controls. */
   --notice-gap: 16px;
   --notice-space: 0px;
@@ -237,8 +237,25 @@ html
   flex-shrink: 0;
 }
 
-html {
-  scrollbar-gutter: stable;
+@media (min-width: 640px), (hover: hover) and (pointer: fine) {
+  html {
+    scrollbar-gutter: stable;
+  }
+}
+
+@media (max-width: 360px) {
+  .station-controls:not(.is-temporary) .station-button {
+    font-size: 12px;
+    padding-inline: 4px;
+  }
+  .library-search.search-field {
+    gap: 5px;
+    padding-inline: 8px;
+  }
+  .library-search.search-field input {
+    padding-right: 0;
+    font-size: 14px;
+  }
 }
 
 #songDetailsSheet .section-heading {
@@ -776,29 +793,16 @@ html {
     fill: currentColor;
     stroke: none;
   }
-  /* Songs without artwork: a tile of their own, from a hue and waveform
-     seeded by the song (artwork.js). Dark and quiet enough to sit beside
-     real covers. */
+  /* Rust supplies a stable sky and silhouette for every missing cover. */
   html .has-art-seed {
-    background:
-      radial-gradient(
-        120% 90% at 20% 10%,
-        hsl(var(--art-h) 38% 30% / 0.9),
-        transparent 70%
-      ),
-      linear-gradient(
-        150deg,
-        hsl(var(--art-h) 30% 20%),
-        hsl(var(--art-h2) 32% 11%)
-      );
-    color: hsl(var(--art-h) 55% 78%);
+    background: var(--glow), var(--sky);
+    overflow: hidden;
   }
-  html .has-art-seed .no-artwork-icon {
-    fill: currentColor;
-    opacity: 0.82;
-  }
-  .no-artwork-icon {
-    @apply h-auto w-[42%] max-w-24 fill-radio-muted;
+  html .has-art-seed .sleeve {
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
   }
   .disclosure-chevron {
     @apply size-4 transition-transform;
@@ -987,7 +991,8 @@ html {
     border-radius: var(--zs-radius-control);
   }
   .view-switch button[aria-pressed="true"] {
-    @apply bg-radio-fg text-radio-bg;
+    @apply bg-radio-accent-readable text-radio-bg;
+    border-radius: calc(var(--zs-radius-control) - 3px);
   }
   .view-switch svg {
     @apply size-5 fill-none stroke-current stroke-[1.8];
@@ -1178,8 +1183,13 @@ html {
    loads after this file, so this overrides its square control radius with a
    more specific selector. */
 
-html[data-zs-theme="radio"] {
-  --zs-radius-control: 8px;
+html:root[data-zs-theme="radio"] {
+  --zs-radius-control: 10px;
+  --zs-frost: #eae7f2;
+  --zs-frost-mid: #c4bfd2;
+  --zs-frost-low: #aca7bb;
+  --zs-signal: #9d93fb;
+  --zs-signal-readable: #d2ccff;
 }
 
 /* Full screen gives it a footer row of its own below the lyrics, so it
@@ -1443,7 +1453,13 @@ html[data-zs-theme="radio"] {
 }
 
 @media (min-width: 1024px) {
+  .app-rail.zs-product-bar .nav-icon {
+    display: block;
+    width: 18px;
+    height: 18px;
+  }
   .app-rail.zs-product-bar .primary-nav-link {
+    gap: 8px;
     font-size: 15px;
     padding-inline: 16px;
   }
@@ -1629,13 +1645,14 @@ html[data-zs-theme="radio"] {
     @apply relative -mx-4 -mt-3 gap-4 px-4 pt-3 pb-1 sm:mx-0 sm:mt-0 sm:gap-5 sm:p-6;
     background:
       radial-gradient(
-        120% 80% at 0% 0%,
-        color-mix(in srgb, var(--art-tint) 34%, transparent),
+        86% 74% at 10% 13%,
+        color-mix(in srgb, var(--art-tint) 28%, transparent),
         transparent 72%
       ),
       linear-gradient(
         to bottom,
-        color-mix(in srgb, var(--art-tint) 12%, var(--zs-canvas)),
+        color-mix(in srgb, var(--art-tint) 15%, var(--zs-canvas)),
+        var(--zs-surface) 72%,
         var(--zs-canvas)
       );
     transition: --art-tint 900ms ease;
@@ -1915,14 +1932,12 @@ html[data-zs-theme="radio"] {
   .listener-controls {
     @apply flex flex-wrap items-center gap-x-4 gap-y-4;
   }
-  /* The control is as wide as its widest label, so pressing it never
-     reflows the row; the note wraps within that width. Phones give Listen
-     the whole row when the song has no lyrics, and the rest beside Lyrics. */
+  /* Reserve the widest label to avoid reflow. Phones use the whole row. */
   .listen-control {
     @apply grid w-max max-w-full justify-items-start gap-1.5;
   }
   .listen-button-label {
-    @apply grid text-left;
+    @apply grid text-center;
   }
   .listen-button-label > * {
     grid-area: 1 / 1;
@@ -1941,7 +1956,7 @@ html[data-zs-theme="radio"] {
   }
   .listen-button-icon {
     @apply grid size-11 place-items-center rounded-full;
-    background: rgb(8 10 12 / 18%);
+    background: rgb(8 10 12 / 12%);
   }
   .listen-button-icon svg {
     @apply size-6;
@@ -2024,9 +2039,6 @@ html[data-zs-theme="radio"] {
   }
   .queue-art img {
     @apply size-full object-cover;
-  }
-  .queue-art .no-artwork-icon {
-    @apply w-[55%];
   }
   .queue-copy {
     @apply grid min-w-0;
@@ -2131,13 +2143,9 @@ html[data-zs-theme="radio"] {
     @apply border-dashed text-current;
     border-color: currentColor;
   }
-  /* The shared "no artwork" tile: an icon only, so it fits any size. */
+  /* Real artwork and fallback sleeves share the same bounds. */
   .track-cover-fallback {
     @apply grid size-full place-items-center bg-radio-soft text-radio-muted;
-  }
-  .track-cover-fallback .no-artwork-icon {
-    @apply w-[48%] max-w-[96px];
-    fill: currentColor;
   }
   .track-cover-fallback span {
     display: none;
@@ -2209,7 +2217,7 @@ html[data-zs-theme="radio"] {
   @media (min-width: 640px) {
     /* The now-playing stage: a dim wash of the artwork's color. */
     .radio-primary {
-      border-radius: var(--zs-radius-surface);
+      border-radius: 18px;
     }
     /* Wider screens: one row, the scope on the left and the buttons on the
      right. */
@@ -2459,20 +2467,38 @@ html[data-zs-theme="radio"] {
 }
 
 .radio-next {
-  margin: -4px 0 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: -2px 0 2px;
   color: var(--zs-frost-mid);
   font-size: 13px;
   line-height: 20px;
   overflow-wrap: anywhere;
 }
 
+.next-label {
+  font: 700 11px/1.5 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--zs-signal-readable);
+}
+
+.radio-next strong {
+  font-weight: 500;
+  color: var(--zs-frost);
+}
+
 /* One primary role, including the playing state. */
 
-.listen-button,
-.listen-button.is-playing {
+.listen-button:enabled:not(.is-waiting) {
   background: var(--zs-signal);
   color: var(--zs-canvas);
   border-color: var(--zs-signal);
+}
+
+.listen-button:enabled:not(.is-waiting):hover {
+  background: var(--zs-signal-readable);
 }
 
 .radio-primary .radio-volume {
@@ -2501,11 +2527,32 @@ html[data-zs-theme="radio"] {
     min-height: 0;
   }
   .radio-primary .listen-note {
-    min-height: 0;
+    width: auto;
+    min-width: 0;
+  }
+  .radio-primary .station-switch {
+    width: calc(100% + 16px);
+    max-width: none;
+  }
+  .radio-primary .station-switch-copy {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .radio-primary .station-switch-status {
+    font-size: 11px;
+  }
+  .radio-primary .station-switch-name {
+    padding-left: 10px;
+    border-left: 1px solid var(--control-line);
+  }
+  .radio-primary .track-source,
+  .radio-primary .track-details {
+    overflow-wrap: anywhere;
   }
   .radio-primary,
   .radio-primary:has(.temporary-transport:not([hidden])) {
-    grid-template-columns: 112px minmax(0, 1fr);
+    grid-template-columns: clamp(108px, 14vw, 164px) minmax(0, 1fr);
     grid-template-rows: auto auto auto auto auto auto auto;
     grid-template-areas: "bar bar" "cover copy" "controls controls" "progress progress" "next next" "actions actions" "shared shared";
     gap: 8px 16px;
@@ -2519,8 +2566,8 @@ html[data-zs-theme="radio"] {
   }
   .radio-primary .cover-frame {
     grid-area: cover;
-    width: 112px;
-    height: 112px;
+    width: 100%;
+    align-self: start;
   }
   .radio-primary .listen-control {
     grid-area: controls;
@@ -2550,12 +2597,16 @@ html[data-zs-theme="radio"] {
   }
   .radio-primary,
   .radio-primary:has(.temporary-transport:not([hidden])) {
-    grid-template-columns: 160px minmax(0, 1fr);
-    grid-template-areas: "bar bar" "cover copy" "cover controls" "cover progress" "next next" "actions actions" "shared shared";
+    grid-template-columns: 222px minmax(0, 1fr);
+    grid-template-areas: "bar bar" "cover copy" "cover controls" "progress progress" "next next" "actions actions" "shared shared";
+    column-gap: 24px;
   }
-  .radio-primary .cover-frame {
-    width: 160px;
-    height: 160px;
+  .radio-primary .track-title {
+    font-size: 36px;
+    letter-spacing: -0.025em;
+  }
+  .radio-primary .listen-control {
+    width: 100%;
   }
 }
 
@@ -2817,7 +2868,9 @@ html[data-zs-theme="radio"] {
   .listener-controls .track-action {
     @apply px-2;
   }
-  .listener-controls .track-action > span:not(.reaction-count, .song-add-label) {
+  .listener-controls
+    .track-action
+    > span:not(.reaction-count, .song-add-label) {
     @apply sr-only;
   }
   .station-switch {
@@ -3034,12 +3087,45 @@ html[data-zs-theme="radio"] {
 
 @media (max-width: 639px) {
   .radio-primary .track-title {
-    font-size: 28px;
+    font-size: 26px;
     min-height: 0;
     margin-bottom: 8px;
   }
   .radio-primary .now-playing {
     row-gap: 4px;
+    margin-bottom: 6px;
+  }
+  .radio-primary .now-playing:not(.has-long-title) {
+    --sleeve-size: clamp(100px, 31vw, 136px);
+    grid-template-columns: var(--sleeve-size) minmax(0, 1fr);
+    column-gap: 16px;
+  }
+  .now-playing:not(.has-long-title) .cover-frame {
+    grid-area: 1 / 1;
+    align-self: center;
+    width: var(--sleeve-size);
+    height: var(--sleeve-size);
+  }
+  /* A short title fits beside the art. Long titles retain the entire row. */
+  .now-playing:not(.has-long-title) .now-playing-copy {
+    display: flex;
+    flex-direction: column;
+    align-self: center;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .now-playing:not(.has-long-title) .track-title {
+    font-size: clamp(23px, 6.5vw, 28px);
+    margin: 0 0 2px;
+  }
+  .now-playing:not(.has-long-title) .track-source {
+    align-self: auto;
+  }
+  .now-playing:not(.has-long-title) .details-toggle {
+    margin-block: -3px;
+  }
+  .radio-primary .now-playing :is(.track-source, .track-details) {
+    overflow-wrap: anywhere;
   }
   .radio-primary .station-switch {
     min-height: 44px;
@@ -3058,9 +3144,19 @@ html[data-zs-theme="radio"] {
     line-height: 16px;
   }
   .radio-primary .listen-button {
-    padding-block: 6px;
+    padding: 6px 12px;
+    gap: 8px;
+  }
+  .radio-primary .listen-button-icon {
+    width: 36px;
+    height: 36px;
+  }
+  .radio-primary .listen-button-sizer {
+    display: none;
   }
   .radio-primary .listen-note {
+    text-align: center;
+    padding: 0;
     font-size: 12px;
     line-height: 18px;
   }
@@ -3176,7 +3272,7 @@ html[data-zs-theme="radio"] {
     scrollbar-color: var(--zs-line-strong) transparent;
   }
   .transcript-copy {
-    @apply m-0 min-h-24 max-w-[68ch] py-2 pl-[19px] text-base leading-7 break-words whitespace-pre-wrap text-radio-fg sm:text-[17px] lg:text-lg;
+    @apply m-0 min-h-24 max-w-[68ch] py-2 text-base leading-7 break-words whitespace-pre-wrap text-radio-fg sm:text-[17px] lg:text-lg;
     text-wrap: pretty;
   }
   .lyrics-stanza + .lyrics-stanza {
@@ -3304,9 +3400,6 @@ html[data-zs-theme="radio"] {
   .lyrics-sheet-art img {
     @apply block size-full object-cover;
   }
-  .lyrics-sheet-art .no-artwork-icon {
-    @apply w-[62%];
-  }
   .lyrics-sheet-copy {
     @apply grid min-w-0 gap-0.5;
   }
@@ -3415,7 +3508,7 @@ html[data-zs-theme="radio"] {
       display: none;
     }
     .radio-side > .transcript .transcript-copy {
-      @apply pr-2;
+      @apply px-2;
     }
     .radio-side > .transcript .synced-lyrics {
       @apply p-0;
@@ -3635,12 +3728,9 @@ html[data-zs-theme="radio"] {
   .player-art img {
     @apply size-full object-cover;
   }
-  .player-art .no-artwork-icon {
-    @apply w-[62%];
-  }
   /* Reader items get typographic artwork: the title's first letter in the
      reading face, on a tile seeded by the item, and the kind of source. */
-  :is(.player-art, .player-sheet-art).is-reader {
+  :is(.player-art, .player-sheet-art, .reader-book).is-reader {
     @apply relative;
     container-type: inline-size;
     background:
@@ -3771,9 +3861,6 @@ html[data-zs-theme="radio"] {
   }
   .player-sheet-art img {
     @apply block size-full object-cover;
-  }
-  .player-sheet-art .no-artwork-icon {
-    @apply w-[42%];
   }
   .player-sheet-copy {
     @apply grid min-w-0 gap-1;
@@ -4115,12 +4202,15 @@ html[data-zs-theme="radio"] {
   .library-page :where(h3, .station-tile, .track-card, .library-state) {
     scroll-margin-top: calc(var(--library-sticky-top) + 84px);
   }
+  .library-heading {
+    @apply mb-3 flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-3;
+  }
   .library-intro {
-    @apply mb-4 flex items-end justify-between gap-3 sm:mb-7;
+    @apply flex min-w-0 items-center justify-between gap-3;
     order: 0;
   }
   .song-upload-entry {
-    @apply mb-4 grid min-w-0 justify-items-start gap-2;
+    @apply grid min-w-0 justify-items-start gap-2;
   }
   .song-upload-entry-actions {
     @apply flex flex-wrap items-center gap-2;
@@ -4466,6 +4556,7 @@ html[data-zs-theme="radio"] {
     @apply relative flex min-w-0 flex-col border border-radio-line bg-radio-panel transition-colors hover:border-radio-line-strong;
     border-radius: var(--zs-radius-compact);
   }
+  .track-card:focus-within,
   .track-card.is-current {
     border-color: var(--zs-signal-readable);
   }
@@ -4575,8 +4666,7 @@ html[data-zs-theme="radio"] {
     content: "";
   }
   .track-card-group:hover::before {
-    border-color: var(--control-line-hover);
-    background: var(--zs-surface-hover);
+    border-color: var(--zs-signal-readable);
   }
   .track-card-excerpt {
     @apply m-0 mt-1 text-[13px] leading-5 text-radio-muted;
@@ -4592,6 +4682,8 @@ html[data-zs-theme="radio"] {
   .track-card-preview.button {
     @apply min-w-0 flex-1 gap-1.5 px-2.5;
   }
+  .track-card.is-list .track-card-preview:is(:hover, :focus-visible),
+  .track-card:not(.is-list) .track-card-preview:is(:hover, :focus-visible),
   .track-card.is-playing .track-card-preview.button {
     border-color: var(--zs-frost);
     background: var(--zs-frost);
@@ -5067,9 +5159,6 @@ html[data-zs-theme="radio"] {
   .shelf-card.is-collection .shelf-card-title {
     @apply line-clamp-1 text-sm leading-5 whitespace-nowrap;
   }
-  .shelf-card.is-collection .no-artwork-icon {
-    @apply w-[56%];
-  }
   .editor-song .editor-song-preview {
     min-width: 44px;
     width: 44px;
@@ -5254,27 +5343,22 @@ html[data-zs-theme="radio"] {
   .library-page {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 320px;
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto 1fr;
     column-gap: 40px;
     align-items: start;
   }
-  .library-intro {
+  .library-heading {
     grid-column: 1;
     grid-row: 1;
   }
-  /* Add song and API access stay with the intro, never after the list. */
-  .song-upload-entry {
-    grid-column: 1;
-    grid-row: 2;
-  }
   .library-browse {
     grid-column: 1;
-    grid-row: 3;
+    grid-row: 2;
     min-width: 0;
   }
   .library-stations {
     grid-column: 2;
-    grid-row: 1 / span 3;
+    grid-row: 1 / span 2;
     position: sticky;
     top: calc(var(--library-sticky-top) + 20px);
     max-height: calc(
@@ -5479,8 +5563,12 @@ html[data-zs-theme="radio"] {
   position: absolute;
   right: 4px;
   top: 4px;
-  background: var(--zs-surface);
+  background: rgb(8 10 12 / 72%);
   border-radius: 50%;
+}
+
+.track-card:not(.is-list) .track-card-more:hover {
+  background: var(--zs-canvas);
 }
 
 .track-card:not(.is-list) .track-card-play {
@@ -5558,8 +5646,12 @@ html[data-zs-theme="radio"] {
 
 .stations-toggle-count {
   display: inline-block;
-  width: 28px;
+  min-width: 1ch;
   flex-shrink: 0;
+}
+
+.stations-toggle-count:empty {
+  display: none;
 }
 
 .station-kind p {
@@ -5574,15 +5666,9 @@ html[data-zs-theme="radio"] {
   .library-tools {
     box-shadow: 0 -20px 0 0 var(--zs-canvas);
   }
-  .library-intro {
-    margin-bottom: 20px;
-  }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
-  .library-intro {
-    margin-bottom: 4px;
-  }
   .library-lede {
     display: none;
   }
@@ -5604,6 +5690,7 @@ html[data-zs-theme="radio"] {
 
 @media (max-width: 639px) {
   .library-intro {
+    flex-basis: 100%;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
@@ -5659,10 +5746,10 @@ html[data-zs-theme="radio"] {
     order: 2;
   }
   .library-intro {
-    margin-bottom: 8px;
-    @media (orientation: landscape) and (max-height: 500px) {
-      margin-bottom: 4px;
-    }
+    flex: 1 1 290px;
+  }
+  .library-heading {
+    gap: 10px 16px;
   }
 }
 
@@ -5696,7 +5783,7 @@ html[data-zs-theme="radio"] {
 
 @layer components {
   .reader-view {
-    @apply mx-auto w-full max-w-[1200px] min-w-0 px-4 pt-5 pb-16 sm:px-8 sm:pt-10 lg:px-12;
+    @apply mx-auto w-full max-w-[1200px] min-w-0 px-4 pt-5 pb-16 sm:px-8 sm:pt-7 lg:px-12;
   }
   .reader-card:focus-visible {
     outline-offset: 2px;
@@ -5707,14 +5794,14 @@ html[data-zs-theme="radio"] {
     outline-offset: 2px;
   }
   .reader-library {
-    @apply grid sm:gap-10;
-    @apply gap-6 sm:gap-8;
+    @apply grid gap-5 sm:gap-6;
   }
   .reader-library-head {
     @apply grid gap-1.5;
   }
   .reader-library-head .view-lede {
-    @apply m-0;
+    @apply m-0 max-w-[76ch];
+    text-wrap: pretty;
   }
   .reader-continue,
   .reader-all,
@@ -5735,11 +5822,10 @@ html[data-zs-theme="radio"] {
     @apply text-[13px] text-radio-muted;
   }
   .reader-toolbar {
-    @apply flex min-w-0 flex-wrap gap-2;
+    @apply grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2;
   }
   .reader-search {
-    min-width: min(100%, 290px);
-    flex: 1 0 290px;
+    min-width: 0;
   }
   .reader-list {
     @apply m-0 list-none p-0;
@@ -5766,6 +5852,47 @@ html[data-zs-theme="radio"] {
     @apply flex h-full min-h-11 flex-col gap-2 border border-radio-line bg-radio-panel p-4 text-radio-fg no-underline transition-colors hover:border-radio-line-strong hover:bg-radio-panel-hover;
     border-radius: var(--zs-radius-compact);
   }
+  .reader-card:not(.is-skeleton) {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    gap: 4px 14px;
+    background: linear-gradient(
+      115deg,
+      var(--zs-surface-raised),
+      var(--zs-surface)
+    );
+  }
+  .reader-card:not(.is-skeleton):hover {
+    border-color: var(--zs-signal);
+  }
+  .reader-book {
+    display: grid;
+    place-items: center;
+    grid-row: 1 / 3;
+    height: 60px;
+    border-radius: 3px 7px 7px 3px;
+    padding-left: 4px;
+    box-shadow:
+      inset 1px 0 0 #ffffff42,
+      inset 4px 0 0 #0003,
+      inset 5px 0 0 #ffffff20,
+      0 3px 6px #0004;
+  }
+  .reader-card .reader-card-title {
+    align-self: end;
+  }
+  .reader-card .reader-card-meta {
+    align-self: start;
+  }
+  .reader-card :is(.reader-card-progress, .reader-card-foot) {
+    grid-column: 1 / -1;
+    margin-top: 8px;
+    align-self: end;
+  }
+  .reader-card .reader-card-action {
+    color: var(--zs-signal-readable);
+  }
   .reader-card.is-continue {
     background: color-mix(
       in srgb,
@@ -5775,7 +5902,7 @@ html[data-zs-theme="radio"] {
     border-color: color-mix(in srgb, var(--zs-signal) 35%, var(--zs-line));
   }
   .reader-card-title {
-    @apply m-0 line-clamp-3 font-serif text-lg leading-snug font-normal tracking-[-.01em] text-radio-fg [overflow-wrap:anywhere];
+    @apply m-0 line-clamp-3 font-serif text-xl leading-snug font-normal tracking-[-.01em] text-radio-fg [overflow-wrap:anywhere];
   }
   .reader-card-meta {
     @apply line-clamp-1 text-[13px] leading-5 text-radio-muted [overflow-wrap:anywhere];
@@ -5866,8 +5993,8 @@ html[data-zs-theme="radio"] {
     @apply mt-auto h-3.5 w-1/4;
   }
   .reader-item {
-    @apply mx-auto grid max-w-[760px] grid-cols-1 gap-y-4 sm:gap-y-6;
-    grid-template-areas: "back" "head" "listening" "toc" "text";
+    @apply mx-auto grid max-w-[760px] grid-cols-1 content-start gap-y-4 sm:gap-y-6;
+    grid-template-areas: "back" "head" "listening" "text";
     --reader-base: 17px;
     --reader-scale: 1;
     --reader-leading: 1.7;
@@ -5880,7 +6007,7 @@ html[data-zs-theme="radio"] {
     --reader-hover: var(--zs-surface-raised);
   }
   .reader-view:is(.has-item, :has(> .reader-item:not([hidden]))) {
-    @apply pt-2 sm:pt-10;
+    @apply pt-2 sm:pt-6;
   }
   .reader-back {
     grid-area: back;
@@ -5900,13 +6027,13 @@ html[data-zs-theme="radio"] {
     @apply m-0;
   }
   .reader-title {
-    @apply m-0 font-serif text-[24px] leading-[1.15] font-normal tracking-[-.015em] text-radio-fg [overflow-wrap:anywhere] sm:text-[36px] lg:text-[40px];
+    @apply m-0 font-serif text-[30px] leading-[1.15] font-normal tracking-[-.02em] text-radio-fg [overflow-wrap:anywhere] sm:text-[36px] lg:text-[40px];
     border-radius: var(--zs-radius-control);
     transition: color 0.2s ease;
     text-wrap: balance;
   }
   .reader-title.is-long {
-    @apply text-[21px] sm:text-3xl lg:text-[34px];
+    @apply text-[24px] sm:text-3xl lg:text-[34px];
   }
   /* An unknown title holds two lines while it loads. */
   .reader-title.is-loading {
@@ -6358,6 +6485,15 @@ html[data-zs-theme="radio"] {
     color: var(--reader-muted);
     font-size: 13px;
   }
+  .reader-progress-label {
+    @apply inline-flex items-center gap-2 font-semibold;
+    color: var(--reader-ink);
+  }
+  .reader-progress-label svg {
+    @apply size-4 fill-none stroke-current stroke-[1.7];
+    color: var(--reader-accent);
+    stroke-linejoin: round;
+  }
   .reader-listening select {
     min-height: 44px;
     padding: 0 8px;
@@ -6381,7 +6517,9 @@ html[data-zs-theme="radio"] {
     accent-color: var(--reader-accent);
     appearance: none;
     border: 0;
-    background: var(--reader-muted);
+    background: color-mix(in srgb, var(--reader-muted) 50%, transparent);
+    border-radius: 999px;
+    overflow: hidden;
   }
   .reader-item:is([data-text-theme="sepia"], [data-text-theme="light"]) {
     background: var(--reader-page);
@@ -6415,12 +6553,6 @@ html[data-zs-theme="radio"] {
     color-scheme: light;
   }
   .reader-item:is([data-text-theme="sepia"], [data-text-theme="light"])
-    .reader-resume {
-    background: var(--reader-ink);
-    color: var(--reader-page);
-    border-color: var(--reader-ink);
-  }
-  .reader-item:is([data-text-theme="sepia"], [data-text-theme="light"])
     .reader-toc-link[aria-current="true"] {
     background: var(--reader-mark);
     color: var(--reader-accent);
@@ -6435,9 +6567,11 @@ html[data-zs-theme="radio"] {
     background: transparent;
   }
   .reader-listening progress::-webkit-progress-bar {
-    background: var(--reader-muted);
+    background: transparent;
   }
-  .reader-listening progress::-webkit-progress-value,
+  .reader-listening progress::-webkit-progress-value {
+    background: var(--reader-accent);
+  }
   .reader-listening progress::-moz-progress-bar {
     background: var(--reader-accent);
   }
@@ -6481,13 +6615,17 @@ html[data-zs-theme="radio"] {
 
 @layer components {
   @media (max-width: 639px) {
-    /* Phones: a compact header, so the text starts sooner. The source type
-     joins the details line. */
+    /* Keep the controls close to the title on compact screens. */
     .reader-item-head {
       @apply gap-2;
     }
-    .reader-eyebrow,
     .reader-listening {
+      margin-bottom: 8px;
+    }
+    .reader-segment:not(.is-quote) {
+      @apply -mx-2 px-2;
+    }
+    .reader-eyebrow {
       display: none;
     }
     /* Without narration there is no Resume row: Text settings and More
@@ -6512,12 +6650,20 @@ html[data-zs-theme="radio"] {
       @apply mx-0 px-0 pt-0 pb-5;
       border-radius: 0;
     }
+    .reader-view:has(
+      > .reader-item:is(
+          [data-text-theme="sepia"],
+          [data-text-theme="light"]
+        ):not([hidden])
+    ) {
+      padding-bottom: 0;
+    }
     .reader-item:is([data-text-theme="sepia"], [data-text-theme="light"]) {
-      margin: -16px;
-      padding: 16px;
+      margin: -8px -16px 0;
+      padding: 8px 16px 64px;
       width: calc(100% + 32px);
       max-width: none;
-      min-height: calc(100dvh - 112px);
+      min-height: calc(100dvh - 52px - var(--safe-top) - var(--bottom-chrome));
       border-radius: 0;
     }
   }
@@ -6720,8 +6866,10 @@ html[data-zs-theme="radio"] {
       position: sticky;
       top: 80px;
       align-self: start;
-      padding-left: 16px;
-      border-left: 1px solid var(--reader-muted);
+      padding: 12px 14px 16px;
+      background: color-mix(in srgb, var(--reader-muted) 7%, transparent);
+      border: 1px solid color-mix(in srgb, var(--reader-muted) 20%, transparent);
+      border-radius: var(--zs-radius-surface);
     }
     .reader-listening p {
       grid-column: 1 / -1;
@@ -6738,7 +6886,13 @@ html
 }
 
 .reader-listening {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+@media (min-width: 1280px) and (min-height: 501px), (max-height: 500px) {
+  .reader-listening {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .reader-card {
@@ -6801,9 +6955,17 @@ html
 }
 
 .reader-resume {
+  border-radius: 999px;
   background: var(--zs-signal);
   color: var(--zs-canvas);
   border-color: var(--zs-signal);
+}
+
+.reader-item:is([data-text-theme="sepia"], [data-text-theme="light"])
+  .reader-resume {
+  background: var(--reader-ink);
+  color: var(--reader-page);
+  border-color: var(--reader-ink);
 }
 
 /* Opaque reading menus; hover remains a separate, translucent treatment. */
@@ -6822,11 +6984,11 @@ html
   min-width: 62px;
   min-height: 44px;
   border: 1px solid var(--reader-muted);
-  border-radius: var(--zs-radius-control);
+  border-radius: 999px;
   background: var(--reader-page);
   color: var(--reader-ink);
   font: 500 13px var(--font-sans);
-  padding: 0 4px;
+  padding: 0 10px;
 }
 
 .reader-action-rate {
@@ -6882,13 +7044,15 @@ html
     );
   }
   .reader-item .reader-actions {
-    gap: 4px;
+    justify-content: space-between;
+    gap: 8px 4px;
     flex-wrap: wrap;
   }
   .reader-item.has-no-narration {
     grid-template-areas: "back" "head" "text";
   }
   .reader-item .reader-resume {
+    min-height: 48px;
     flex-basis: 100%;
   }
   .reader-item .reader-toc-open {
@@ -6930,8 +7094,8 @@ html
   }
 }
 
-@media (min-width: 768px) and (min-height: 501px) {
-  .reader-item {
+@media (min-width: 768px) and (max-width: 1279px) and (min-height: 501px) {
+  .reader-item.has-toc {
     max-width: 1080px;
     column-gap: 24px;
     grid-template-columns: 180px minmax(0, 1fr);
@@ -6951,7 +7115,7 @@ html
   }
 }
 
-/* The item controls keep one row (fitActions in reader.js). Resume takes
+/* The item controls keep one row (controls::fit). Resume takes
    the row above them when they can't fit beside it. Then, until they fit,
    the source links move into More, and Text and then Contents keep only
    their icons. */

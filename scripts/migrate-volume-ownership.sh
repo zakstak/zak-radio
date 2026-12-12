@@ -65,7 +65,7 @@ command -v setpriv >/dev/null
 command -v ln >/dev/null
 command -v sqlite3 >/dev/null
 command -v sha256sum >/dev/null
-command -v go >/dev/null
+command -v cargo >/dev/null
 command -v tar >/dev/null
 command -v sync >/dev/null
 install -d -m 0750 "$(dirname -- "$receipt")"

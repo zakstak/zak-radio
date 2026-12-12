@@ -1,43 +1,46 @@
 # Architecture
 
-Zak Radio is organized around one executable and explicit internal package
-boundaries:
+## Server
 
-```text
-cmd/zak-radio/          executable entrypoint
-internal/application/   product orchestration, HTTP routes, domain services,
-                        persistence, retained-volume validation, and tests
-internal/catalog/       catalog and track domain models
-internal/config/        environment and listener configuration
-internal/events/        revision-aware in-process event broadcasting
-internal/httpguard/     request trust, rate, stream, and JSON admission
-internal/lifecycle/     retained-volume lifecycle locking
-internal/reader/        Reader public domain models
-internal/station/       station commands, snapshots, and retained state models
-static/                 browser shell and feature modules
-scripts/                deployment packaging, verification, and data recovery tools
-```
+`src/main.rs` starts [Laravel Rust](https://laravel.com/blog/introducing-laravel-for-rust),
+registers route groups and runs the station clock and health monitor under
+Tokio. The outer HTTP guard validates the immediate peer, forwarded host,
+origin, upload scope and request limits before Laravel dispatches a handler.
 
-The command package contains no product behavior. It starts
-`internal/application`, which composes the smaller boundary packages.
-Application code may depend on those packages; they must not import the
-application package.
+- `src/db/` and `src/schema.sql` own schema version 19, earlier migrations,
+  integrity checks and pre-migration backups. A dedicated thread owns one
+  SQLite WAL connection for application queries. Async handlers submit work
+  over a bounded channel. Audits read a separate WAL snapshot.
+  Each transaction ends on that thread before the caller receives its result.
+- `src/station/` owns playback, queue, station membership, reactions and live
+  updates. Subscribers receive complete snapshots so a slow listener can
+  safely skip intermediate revisions.
+- `src/catalog/` and `src/upload/` validate the library and publish uploads.
+  Readers hold a consistent catalog through an atomic reference swap.
+- `src/reader/` handles article pagination, narration, progress and images.
+  `src/files.rs` serves byte ranges from checked regular files.
+- `src/health.rs` combines periodic data audits with a bounded database probe.
+  Startup and stopped-volume checks hash every media file. Healthy instances
+  check sizes every five minutes and rotate through the digests over an hour.
+  A failed media check triggers a full pass on the next cycle.
 
-The browser uses ES modules. `platform.js` owns shared storage, HTTP behavior,
-and the Vessel native playback bridge described in
-[docs/native-playback.md](docs/native-playback.md). `audio.js` owns the shared
-audio element, `router.js` owns navigation (including a history entry for each
-open sheet or dialog, so Back closes it first), and `lyrics.js` owns lyric
-display. `format.js` provides shared display formatting, `problem.js` the one
-failure diagnosis and error component every view uses, and `artwork.js` the
-seeded placeholder for songs without cover art. `player.js` owns the player that
-Radio, Library previews, and Reader share (the dock, the full player sheet, and
-notifications); each view registers an adapter that describes its audio, and the
-player always shows the adapter of the source that owns the audio element.
-`app.js` initializes the shell and radio. `library.js` and `reader.js`
-initialize their views explicitly.
+## Browser
+
+`static/index.html` and the Tailwind styles define the shell. `static/boot.js`
+loads the generated wasm-bindgen module. The application lives under
+`browser/src/`. Its Rust modules call browser APIs through web-sys.
+
+`router.rs` coordinates page navigation and overlay history. `player.rs` owns
+the shared dock, full player and audio element. `radio/`, `library/` and
+`reader/` manage their own views and playback state. `native.rs` bridges
+[Vessel playback](docs/native-playback.md). The shared crate supplies search
+matching and MP3 frame checks to both server and browser. The browser build
+optimizes the WebAssembly with Binaryen and produces Brotli and gzip variants.
+Clients that request ranges receive the uncompressed representation.
 
 Self-hosted font subsets and their licenses live in `static/fonts/`.
+
+## Retained data and releases
 
 The release may also carry an immutable timed-lyrics directory. Its sidecars are
 audio-digest-bound, schema-validated during startup, and digest-verified again
@@ -58,11 +61,11 @@ curated-tracks.json
 Local or newly imported volumes may name the archive `music-library/`; the
 service always receives its exact location through `ZAK_RADIO_ARCHIVE`.
 
-Kiln packaging compiles the Go server before publication, compresses the
+Kiln packaging compiles the static musl server before publication, compresses the
 executable to satisfy Kiln's per-file upload limit, then generates a small
 offline build context containing that executable archive, runtime browser
-assets, the optional timed-lyrics bundle, and a `FROM scratch` Dockerfile. Go
-dependencies and application source are not copied into the Kiln context.
+assets, the optional timed-lyrics bundle, and a `FROM scratch` Dockerfile.
+The image needs no Rust, Node or SQLite installation.
 
 Kiln runs the image under rootless Podman. The process uses namespace UID 0 so
 the retained bind mount maps to Kiln's unprivileged host account, and startup

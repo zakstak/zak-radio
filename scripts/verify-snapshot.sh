@@ -40,8 +40,8 @@ scratch="$(mktemp -d)"
 trap 'rm -rf -- "$scratch"' EXIT
 release_file=""
 if [[ -n "$release_package" ]]; then
-  command -v go >/dev/null || {
-    echo "release-bound snapshot verification requires Go" >&2
+  command -v cargo >/dev/null || {
+    echo "release-bound snapshot verification requires Cargo" >&2
     exit 2
   }
   [[ -d "$release_package" && ! -L "$release_package" ]] || usage
@@ -197,8 +197,8 @@ if [[ -n "$release_package" ]]; then
   "$script_root/validate-volume.sh" --migration-source "$snapshot/volume"
 else
   trusted_current_schema="$(
-    sed -n 's/^const currentSchemaVersion = //p' \
-      "$script_root/../internal/application/migration_schema.go"
+    sed -n 's/^pub const VERSION: i64 = \([0-9]*\);$/\1/p' \
+      "$script_root/../src/db.rs"
   )"
   [[ "$trusted_current_schema" =~ ^[0-9]+$ ]] || {
     echo "trusted validator schema could not be determined" >&2

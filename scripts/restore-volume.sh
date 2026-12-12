@@ -62,7 +62,7 @@ command -v rsync >/dev/null
 command -v sqlite3 >/dev/null
 command -v sha256sum >/dev/null
 command -v tar >/dev/null
-command -v go >/dev/null
+command -v cargo >/dev/null
 command -v ln >/dev/null
 command -v sync >/dev/null
 command -v du >/dev/null
@@ -277,8 +277,9 @@ trap 'rm -rf -- "$scratch"; rm -f -- "$receipt_staging"; [[ -z "${target_guard:-
 root_owner="$(stat -Lc '%u:%g' "$pinned_target")"
 validator_source_sha256="$(
   {
-    sha256sum "$script_root/../internal/application/migration_schema.go"
-    sha256sum "$script_root/../internal/application/volume_validation.go"
+    cd "$script_root/.."
+    sha256sum Cargo.toml Cargo.lock
+    find src shared -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
   } | sha256sum | cut -d' ' -f1
 )"
 printf 'restored_at=%s\nsnapshot=%s\ntarget=%s\nownership_mode=%s\nroot_owner=%s\nschema_version=%s\nsource_release=%s\ncompatible_release=%s\nvalidator_source_sha256=%s\nsnapshot_identity=%s\nsnapshot_manifest_sha256=%s\n' \

@@ -3,7 +3,6 @@
 ---
 filters:
   exclude:
-    - "**/go.sum"
     - "**/Cargo.lock"
     - "**/bun.lock"
     - "**/package-lock.json"

@@ -172,7 +172,8 @@ hashed keys, so restoring a snapshot also restores key state.
 Run the upload tests from the repository root:
 
 ```bash
-go test -race ./internal/application -run '^TestSongUpload' -count=1
+cargo build --locked
+node --test tests/service.test.mjs
 ```
 
 These tests create temporary catalogs and databases, start a loopback HTTP

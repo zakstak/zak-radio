@@ -12,6 +12,14 @@
       content="Original music, private previews, and source readings in one persistent player."
     />
     <title>Zak Radio</title>
+    <link rel="modulepreload" href="/static/wasm/radio.js" />
+    <link
+      rel="preload"
+      href="/static/wasm/radio_bg.wasm"
+      as="fetch"
+      type="application/wasm"
+      crossorigin
+    />
     <link rel="icon" type="image/svg+xml" href="/static/radio-braille.svg" />
     <link
       rel="preload"
@@ -34,9 +42,8 @@
       type="font/woff2"
       crossorigin
     />
-    <link rel="stylesheet" href="/static/styles.css?v=29" />
+    <link rel="stylesheet" href="/static/styles.css?v=30" />
     <link rel="stylesheet" href="/static/signal-stack.css?v=3" />
-    <script type="module" src="/static/service-switcher.js"></script>
   </head>
   <body>
     <a id="skipToContent" class="skip-link zs-skip-link" href="#title"
@@ -154,7 +161,7 @@
               aria-expanded="false"
               aria-controls="stationSheet"
             >
-              <!-- Spaces between the words keep the name, set from app.js,
+              <!-- Spaces between the words keep the name, set from the player,
                    matching the visible text. -->
               <span id="livePulse" class="live-dot" aria-hidden="true"></span>
               <span class="station-switch-copy">
@@ -273,7 +280,13 @@
             <span id="duration" class="range-end tabular">—:——</span>
           </div>
 
-          <p id="radioNext" class="radio-next" hidden></p>
+          <p id="radioNext" class="radio-next" hidden>
+            <span class="next-label">Next</span>
+            <span
+              ><strong id="radioNextTitle"></strong> ·
+              <span id="radioNextArtist"></span
+            ></span>
+          </p>
           <div class="listener-controls">
             <div class="listen-control">
               <button
@@ -774,81 +787,87 @@
         aria-labelledby="libraryViewTitle"
         hidden
       >
-        <div class="library-intro">
-          <div class="library-intro-copy">
-            <h2 id="libraryViewTitle" class="view-title" tabindex="-1">
-              Library
-            </h2>
-            <p class="view-lede library-lede">
-              Find songs, preview them, and build stations.
-            </p>
-          </div>
-          <button
-            id="stationsToggle"
-            class="button stations-toggle"
-            type="button"
-            aria-expanded="false"
-            aria-controls="stations"
-          >
-            <!-- app sets the name ("Your stations, 2 saved"); the visible
-                 words lead it, a space apart. -->
-            <span>Your stations</span>
-            <span id="stationsToggleCount" class="stations-toggle-count tabular"
-              >…</span
-            ><svg
-              class="disclosure-chevron"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path d="m7 10 5 5 5-5"></path>
-            </svg>
-          </button>
-        </div>
-
-        <!-- Sits with the intro at every width: wide screens place it in the
-             grid's first column, under the intro. -->
-        <div id="songUploadEntry" class="song-upload-entry" hidden>
-          <div class="song-upload-entry-actions">
+        <header class="library-heading">
+          <div class="library-intro">
+            <div class="library-intro-copy">
+              <h2 id="libraryViewTitle" class="view-title" tabindex="-1">
+                Library
+              </h2>
+              <p class="view-lede library-lede">
+                Find songs, preview them, and build stations.
+              </p>
+            </div>
             <button
-              id="songUploadOpen"
-              class="button"
+              id="stationsToggle"
+              class="button stations-toggle"
               type="button"
-              aria-haspopup="dialog"
-              hidden
+              aria-expanded="false"
+              aria-controls="stations"
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 5v14M5 12h14"></path>
+              <!-- app sets the name ("Your stations, 2 saved"); the visible
+                   words lead it, a space apart. -->
+              <span>Your stations</span>
+              <span
+                id="stationsToggleCount"
+                class="stations-toggle-count tabular"
+                >…</span
+              ><svg
+                class="disclosure-chevron"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path d="m7 10 5 5 5-5"></path>
               </svg>
-              Add song
             </button>
-            <button
-              id="songKeysOpen"
-              class="button"
-              type="button"
-              aria-haspopup="dialog"
-              hidden
-            >
-              API access
-            </button>
-            <!-- A full page load passes through the sign-in gateway, which
-                 asks for a sign-in when there is none. -->
-            <a id="songUploadSignIn" class="button" href="/library" hidden
-              >Sign in to add songs</a
-            >
           </div>
-          <p id="songUploadResult" class="song-upload-result" role="status"></p>
-          <div
-            id="songUploadResultActions"
-            class="song-upload-done-actions"
-            hidden
-          ></div>
-          <div
-            id="songUploadResultError"
-            class="library-sheet-error song-upload-result-error"
-            role="alert"
-            hidden
-          ></div>
-        </div>
+
+          <div id="songUploadEntry" class="song-upload-entry" hidden>
+            <div class="song-upload-entry-actions">
+              <button
+                id="songUploadOpen"
+                class="button"
+                type="button"
+                aria-haspopup="dialog"
+                hidden
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14"></path>
+                </svg>
+                Add song
+              </button>
+              <button
+                id="songKeysOpen"
+                class="button"
+                type="button"
+                aria-haspopup="dialog"
+                hidden
+              >
+                API access
+              </button>
+              <!-- A full page load passes through the sign-in gateway, which
+                   asks for a sign-in when there is none. -->
+              <a id="songUploadSignIn" class="button" href="/library" hidden
+                >Sign in to add songs</a
+              >
+            </div>
+            <p
+              id="songUploadResult"
+              class="song-upload-result"
+              role="status"
+            ></p>
+            <div
+              id="songUploadResultActions"
+              class="song-upload-done-actions"
+              hidden
+            ></div>
+            <div
+              id="songUploadResultError"
+              class="library-sheet-error song-upload-result-error"
+              role="alert"
+              hidden
+            ></div>
+          </div>
+        </header>
 
         <section class="library-browse" aria-labelledby="libraryTitle">
           <div class="library-tools" role="search" aria-label="Songs">
@@ -930,7 +949,7 @@
                 data-library-filter="covers"
                 aria-pressed="false"
               >
-                With artwork</button
+                With original cover art</button
               ><button
                 class="filter-chip"
                 type="button"
@@ -1515,6 +1534,14 @@
             aria-label="Listening progress"
             hidden
           >
+            <span class="reader-progress-label">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M3 16v-4a9 9 0 1 1 18 0v4M3 15a2 2 0 0 1 2-2h2v7H5a2 2 0 0 1-2-2ZM21 15a2 2 0 0 0-2-2h-2v7h2a2 2 0 0 0 2-2Z"
+                ></path>
+              </svg>
+              Narration
+            </span>
             <p id="readerItemTime" class="tabular"></p>
             <progress
               id="readerItemProgress"
@@ -2169,7 +2196,7 @@
             <select id="stationEditorMode" class="select-control">
               <option value="all">Every song</option>
               <option value="liked">Liked by listeners</option>
-              <option value="covers">Songs with artwork</option>
+              <option value="covers">Songs with original cover art</option>
               <option value="recent">Recently added (last 6 months)</option>
             </select></label
           >
@@ -2450,7 +2477,6 @@
       aria-live="polite"
       aria-atomic="true"
     ></div>
-    <script src="/static/platform.js?v=4"></script>
-    <script type="module" src="/static/app.js?v=44"></script>
+    <script type="module" src="/static/boot.js"></script>
   </body>
 </html>
