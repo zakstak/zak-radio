@@ -463,6 +463,10 @@ pub fn preview_id() -> String {
 }
 
 fn preview(track_id: &str) {
+    select_preview(track_id, true);
+}
+
+fn select_preview(track_id: &str, play: bool) {
     let Some(track) = lookup(track_id) else {
         return;
     };
@@ -505,15 +509,12 @@ fn preview(track_id: &str) {
             .filter(|s| !s.is_empty())
             .collect::<Vec<_>>()
             .join(" · ");
-        player::start(
-            Owner::Library,
-            &media(&track),
-            &title(&track),
-            &subtitle,
-            &cover(&track),
-            0.,
-        )
-        .await;
+        let (src, title, art) = (media(&track), title(&track), cover(&track));
+        if play {
+            player::start(Owner::Library, &src, &title, &subtitle, &art, 0.).await;
+        } else {
+            player::load(Owner::Library, &src, &title, &subtitle, &art, 0.);
+        }
         cards::sync_playback();
     });
 }
@@ -528,19 +529,27 @@ pub fn ended() {
     cards::sync_playback();
 }
 
-pub fn step(delta: i32) {
-    let next = LIBRARY.with_borrow(|lib| {
+pub fn can_step() -> bool {
+    radio::connected() && adjacent(1).is_some()
+}
+
+fn adjacent(delta: i32) -> Option<String> {
+    LIBRARY.with_borrow(|lib| {
         let hits = &lib.results.hits;
+        if hits.len() < 2 {
+            return None;
+        }
         let at = hits
             .iter()
             .position(|&(i, _)| lib.entries[i].id() == lib.current)?;
         let index = (at as i32 + delta).rem_euclid(hits.len() as i32) as usize;
         Some(lib.entries[hits[index].0].id().to_string())
-    });
-    if let Some(next) = next
-        && next != preview_id()
-    {
-        preview(&next);
+    })
+}
+
+pub fn step(delta: i32) {
+    if let Some(next) = adjacent(delta) {
+        select_preview(&next, !player::audio().paused());
     }
 }
 
@@ -571,6 +580,9 @@ fn render() {
     });
     LIBRARY.with_borrow(cards::render);
     cards::sync_playback();
+    if player::owner() == Owner::Library {
+        player::refresh_controls();
+    }
 }
 
 fn update(push: bool, change: impl FnOnce(&mut Browse)) {

@@ -102,7 +102,15 @@ pub fn report(state: &str, title: &str, subtitle: &str) {
     } else {
         state
     };
-    let raw=json!({"schema":SCHEMA,"type":"media","state":state,"title":clip(title,"Zak Radio",120),"subtitle":clip(subtitle,"Zakstak",160)}).to_string();
+    let raw = json!({
+        "schema": SCHEMA,
+        "type": "media",
+        "state": state,
+        "title": clip(title, "Zak Radio", 120),
+        "subtitle": clip(subtitle, "Zakstak", 160),
+        "canSkipNext": matches!(state, "playing" | "paused") && can_skip_next(player::owner()),
+    })
+    .to_string();
     if BRIDGE.with_borrow(|b| b.last != raw) && send(&raw) {
         BRIDGE.with_borrow_mut(|b| b.last = raw);
     }
@@ -174,6 +182,15 @@ pub fn position(at: f64, duration: f64, rate: f64) {
     }
     let _ = set.call1(&session, &state);
 }
+fn can_skip_next(owner: Owner) -> bool {
+    match owner {
+        Owner::Idle => false,
+        Owner::Radio => radio::can_skip(),
+        Owner::Library => library::can_step(),
+        Owner::Reader => reader::has_next_segment(),
+    }
+}
+
 pub fn actions() {
     let Some(session) = session() else { return };
     let Some(set) = field(&session, "setActionHandler").and_then(|v| v.dyn_into::<Function>().ok())
@@ -184,11 +201,7 @@ pub fn actions() {
     BRIDGE.with_borrow(|b| {
         for (action, callback) in &b.actions {
             let enabled = match *action {
-                "nexttrack" => {
-                    owner == Owner::Reader
-                        || owner == Owner::Library
-                        || owner == Owner::Radio && radio::control()
-                }
+                "nexttrack" => can_skip_next(owner),
                 "previoustrack" | "seekbackward" | "seekforward" | "seekto" => {
                     owner == Owner::Reader
                         || owner == Owner::Library
@@ -221,11 +234,14 @@ fn command(action: &str, data: &JsValue) {
             player::pause();
         }
         "stop" => player::stop(),
+        // The station, filter or active narration can change after Android
+        // draws the button. Recheck permission against the current owner.
+        "nexttrack" if !can_skip_next(owner) => {}
         "nexttrack" if owner == Owner::Reader => reader::next(),
         "previoustrack" if owner == Owner::Reader => reader::previous(),
         "nexttrack" if owner == Owner::Library => library::step(1),
         "previoustrack" if owner == Owner::Library => library::step(-1),
-        "nexttrack" if owner == Owner::Radio && radio::control() => radio::skip(),
+        "nexttrack" if owner == Owner::Radio => radio::skip(),
         "previoustrack" if owner == Owner::Radio && radio::seekable() => {
             id("prev").unchecked_ref::<web_sys::HtmlElement>().click()
         }
@@ -272,7 +288,7 @@ pub fn init() {
     on(&window(), "zakstak-native-media-command", |e| {
         let detail = e.unchecked_into::<web_sys::CustomEvent>().detail();
         if let Some(name) = field(&detail, "command").and_then(|v| v.as_string())
-            && matches!(name.as_str(), "play" | "pause" | "stop")
+            && matches!(name.as_str(), "play" | "pause" | "stop" | "nexttrack")
         {
             command(&name, &detail);
         }

@@ -11,9 +11,6 @@ fn disabled(name: &str, value: bool) {
 fn input(name: &str) -> HtmlInputElement {
     id(name).unchecked_into()
 }
-fn empty(s: &Value) -> bool {
-    s["saved"] == true && number(&s["eligible"]) == 0.
-}
 fn songs(count: usize) -> String {
     if count == 1 {
         "1 song".into()
@@ -366,7 +363,7 @@ fn controls(s: &Value, ready: bool) {
             "Anyone on Zak Radio can listen · only you can change it"
         },
     );
-    let block = !ready || !owned || empty(s) || !connected();
+    let block = !can_skip();
     attr(
         "stationPause",
         "data-action",

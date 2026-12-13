@@ -59,10 +59,28 @@ pub fn starting() -> bool {
     PLAYER.with_borrow(|p| p.preparing)
 }
 fn report() {
+    publish_state();
+    if router::path() == "/" {
+        router::chrome();
+    } else {
+        render();
+    }
+}
+
+// Access and filter changes can affect the controls without an audio event.
+pub fn refresh_controls() {
+    native::actions();
+    if owner() != Owner::Idle {
+        publish_state();
+    }
+}
+
+fn publish_state() {
     let audio = audio();
     let active = radio::hearing();
     PLAYER.with_borrow(|p| {
-        let state = if p.source.owner == Owner::Idle {
+        // Loading the station on first visit is not a playback session.
+        let state = if p.source.owner == Owner::Idle || !p.activated && !p.preparing && !active {
             "none"
         } else if p.audible && !audio.paused() && !audio.ended() && audio.error().is_none() {
             "playing"
@@ -81,11 +99,6 @@ fn report() {
         };
         native::report(state, &p.source.title, subtitle);
     });
-    if router::path() == "/" {
-        router::chrome();
-    } else {
-        render();
-    }
 }
 fn release(next: Owner) {
     let previous = owner();

@@ -13,21 +13,37 @@ bridge use the Media Session API when available.
 
 All messages are JSON with `schema: "zakstak.native.v1"`.
 
-| Direction   | `type`          | Fields                                         | Meaning                                                                              |
-| ----------- | --------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------ |
-| page → host | `hello`         | `product`                                      | Sent once at load to request capabilities.                                           |
-| host → page | `capabilities`  | `mediaBuffering`, `foregroundMediaPreparation` | Optional features this host supports.                                                |
-| page → host | `media`         | `state`, `title`, `subtitle`                   | `playing`, `buffering`, `paused` or `none`. Deduplicated.                            |
-| page → host | `media.prepare` | `requestId`, `title`, `subtitle`               | Ask the host to start foreground protection before audio starts.                     |
-| host → page | `media.ready`   | `requestId`, `ready`                           | Preparation result. The page waits at most 5.5 seconds, then treats it as not ready. |
+| Direction   | `type`          | Fields                                                          | Meaning                                                                              |
+| ----------- | --------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| page → host | `hello`         | `product`                                                       | Sent once at load to request capabilities.                                           |
+| host → page | `capabilities`  | `mediaBuffering`, `foregroundMediaPreparation`, `mediaSkipNext` | Optional features this host supports.                                                |
+| page → host | `media`         | `state`, `title`, `subtitle`, `canSkipNext`                     | `playing`, `buffering`, `paused` or `none`. Deduplicated.                            |
+| page → host | `media.prepare` | `requestId`, `title`, `subtitle`                                | Ask the host to start foreground protection before audio starts.                     |
+| host → page | `media.ready`   | `requestId`, `ready`                                            | Preparation result. The page waits at most 5.5 seconds, then treats it as not ready. |
 
 Native transport controls arrive as a `zakstak-native-media-command` window
-event with `detail.command` set to `play`, `pause` or `stop`.
+event with `detail.command` set to `play`, `pause`, `stop` or `nexttrack`.
 
 If Play comes before the app replies with `capabilities`, the page waits up to
 one second for the reply, once per page load. The page sends `media.prepare`
 only when the app advertises `foregroundMediaPreparation`. Without
 `mediaBuffering`, it reports `buffering` as `paused`.
+
+## Next on Android
+
+Start playback on the phone. Android Auto and the notification shade control
+the same media session. The app advertises Next when the page sends
+`canSkipNext: true`. Older app versions ignore the extra field. The updated app
+keeps Next hidden when an older page omits it.
+
+- **Radio** skips the song for everyone on the station. Listeners without
+  control of that station cannot skip.
+- **Library** advances the private preview in the current results.
+- **Reader** advances to the next narrated segment, skipping text without audio.
+
+The page checks the current player and permissions again on each command.
+Changing a Library filter or losing station access can remove Next while the
+same track continues playing.
 
 ## Playback rules
 
@@ -63,4 +79,6 @@ active. Playback stops if the WebView process dies.
 The Chromium test simulates the app's bridge. To check locked-phone playback,
 start a song in the Zak Radio Android app, lock the phone and let the station
 advance. Check that the notification follows the new song and that Pause, Play
-and Stop control playback. Repeat across two Reader segments.
+and Stop control playback. Try Next from both Android Auto and the notification
+shade. Check that it disappears on a listen-only station and on the last
+narrated segment of a Reader item.

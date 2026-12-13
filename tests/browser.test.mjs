@@ -78,7 +78,7 @@ test("Radio, Library and Reader share a player across desktop and phone navigati
   }
 });
 
-test("Zak Radio handles late replies, Stop and Reader seeks with a simulated Android bridge", async (t) => {
+test("Android controls handle late replies, Next, Stop and Reader seeks", async (t) => {
   const { base } = await start(t);
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
@@ -100,11 +100,19 @@ test("Zak Radio handles late replies, Stop and Reader seeks with a simulated And
         const message = JSON.parse(raw);
         if (message.schema !== "zakstak.native.v1") return;
         outbound.push(message);
+        if (window.autoReady && message.type === "media.prepare") {
+          hostReply({
+            type: "media.ready",
+            requestId: message.requestId,
+            ready: true,
+          });
+        }
         if (message.type === "hello") {
           hostReply({
             type: "capabilities",
             foregroundMediaPreparation: true,
             mediaBuffering: true,
+            mediaSkipNext: true,
           });
         }
       },
@@ -140,24 +148,64 @@ test("Zak Radio handles late replies, Stop and Reader seeks with a simulated And
     const { requestId } = outbound.findLast((m) => m.type === "media.prepare");
     hostReply({ type: "media.ready", requestId, ready: true });
   });
-  await page.waitForFunction(() =>
-    outbound.some((m) => m.type === "media" && m.state === "playing"),
-  );
+  const playing = (canSkipNext) =>
+    page.waitForFunction((allowed) => {
+      const media = outbound.findLast((m) => m.type === "media");
+      return media?.state === "playing" && media.canSkipNext === allowed;
+    }, canSkipNext);
+  await playing(true);
+  await page.evaluate(() => command("nexttrack"));
+  await requests(3);
+  await page.evaluate(() => {
+    const { requestId } = outbound.findLast((m) => m.type === "media.prepare");
+    hostReply({ type: "media.ready", requestId, ready: true });
+  });
+  await playing(true);
+  const station = async () => (await fetch(base + "/api/station")).json();
+  const { track_id } = await station();
+  assert.notEqual(track_id, "song0");
   await page.evaluate(() => command("stop"));
   await page.waitForFunction(
     () => outbound.findLast((m) => m.type === "media")?.state === "none",
   );
   assert.equal(await page.locator("audio").getAttribute("src"), null);
 
+  await page.evaluate(() => {
+    window.autoReady = true;
+  });
+  await page.locator('.primary-nav [data-route="/library"]').click();
+  await page
+    .locator('#libraryTracks [data-track-id="song0"] [data-control="preview"]')
+    .first()
+    .click();
+  await playing(true);
+  await page.evaluate(() => command("nexttrack"));
+  await page.waitForFunction(
+    () => !document.querySelector("audio").src.includes("/song0/"),
+  );
+  await playing(true);
+  assert.equal((await station()).track_id, track_id);
+  const lastPreview = await page.evaluate(() => {
+    command("pause");
+    const src = document.querySelector("audio").src;
+    command("nexttrack");
+    return src;
+  });
+  await page.waitForFunction(
+    (src) => document.querySelector("audio").src !== src,
+    lastPreview,
+  );
+  assert.ok(await page.locator("audio").evaluate((audio) => audio.paused));
+  await page.locator("#librarySearch").fill("harbour");
+  await page.waitForFunction(
+    () => outbound.findLast((m) => m.type === "media")?.canSkipNext === false,
+  );
+
   await page.locator('.primary-nav [data-route="/reader"]').click();
   await page.locator('#readerItems [data-item-id="test"]').first().click();
   await page.locator("#readerResume").click();
-  await requests(3);
-  await page.evaluate(() => {
-    const { requestId } = outbound.findLast((m) => m.type === "media.prepare");
-    hostReply({ type: "media.ready", requestId, ready: true });
-    document.activeElement?.blur();
-  });
+  await playing(false);
+  await page.evaluate(() => document.activeElement?.blur());
   await page.waitForFunction(
     () => document.querySelector("audio").currentTime > 0.3,
   );
@@ -177,6 +225,6 @@ test("Zak Radio handles late replies, Stop and Reader seeks with a simulated And
       outbound.filter((m) => m.type === "media.prepare").length,
       document.querySelector("audio").paused,
     ]),
-    [0, 3, false],
+    [0, 6, false],
   );
 });

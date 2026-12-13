@@ -114,6 +114,9 @@ pub fn own(key: &str, secret: &str) {
             r.station["can_control"] = Value::Bool(key == "main" || !secret.is_empty());
         }
     });
+    if player::owner() == Owner::Radio {
+        player::refresh_controls();
+    }
 }
 fn selected() -> String {
     read(|r| r.selection.clone())
@@ -158,6 +161,16 @@ pub fn label() -> String {
 }
 pub fn control() -> bool {
     read(|r| r.station["can_control"] == true)
+}
+fn empty(s: &Value) -> bool {
+    s["saved"] == true && number(&s["eligible"]) == 0.
+}
+pub fn can_skip() -> bool {
+    connected()
+        && control()
+        && read(|r| {
+            r.catalog.index.contains_key(string(&r.station["track_id"])) && !empty(&r.station)
+        })
 }
 pub fn seekable() -> bool {
     control() && read(|r| r.station["saved"] != true)
@@ -328,7 +341,6 @@ fn apply(mut snapshot: Value, sample: Option<f64>) {
         true
     });
     if accepted {
-        crate::native::actions();
         if stale_catalog {
             spawn_local(catalog());
         }
@@ -552,6 +564,9 @@ fn render() {
     view::render();
     router::chrome();
     library::refresh();
+    if matches!(player::owner(), Owner::Radio | Owner::Library) {
+        player::refresh_controls();
+    }
 }
 pub fn released() {
     change(|r| {

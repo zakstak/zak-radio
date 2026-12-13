@@ -315,6 +315,14 @@ pub fn has_next_section() -> bool {
     active().is_some_and(|s| s.section_starts().any(|n| n > s.index))
 }
 
+pub fn has_next_segment() -> bool {
+    read(|r| {
+        r.active
+            .as_ref()
+            .is_some_and(|s| s.article.playable_from(s.index + 1).is_some())
+    })
+}
+
 pub fn follow() {
     change(|r| r.following = true);
     article::focus_current();

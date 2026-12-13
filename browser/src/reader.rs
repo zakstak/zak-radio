@@ -33,8 +33,8 @@ use web_sys::{
 
 pub use controls::open_contents;
 pub use playback::{
-    RATES, follow, following, has_contents, has_next_section, heading, href, next, play_pause,
-    position, previous, rate, release, section, seek, speed,
+    RATES, follow, following, has_contents, has_next_section, has_next_segment, heading, href,
+    next, play_pause, position, previous, rate, release, section, seek, speed,
 };
 
 use crate::icons::PLAY;
