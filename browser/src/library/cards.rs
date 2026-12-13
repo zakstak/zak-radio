@@ -756,7 +756,7 @@ pub(super) fn menu_open() -> bool {
     TRIGGER.with_borrow(Option::is_some)
 }
 
-fn close_menu(restore: bool) {
+pub(super) fn close_menu(restore: bool) {
     let Some(trigger) = TRIGGER.take() else {
         return;
     };

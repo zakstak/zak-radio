@@ -659,7 +659,9 @@ pub fn sync() {
     } else if (audio.current_time() - estimated).abs() > 1.25 {
         audio.set_current_time(estimated);
     }
-    audio.set_loop(s["repeat_one"] == true || hearing() && !connected());
+    audio.set_loop(
+        (s["repeat_one"] == true || hearing() && !connected()) && !player::download_removed(),
+    );
     if !hearing() {
         if !audio.paused() || player::starting() {
             player::pause();

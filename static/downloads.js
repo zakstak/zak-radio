@@ -27,8 +27,20 @@ export function readDownload(id) {
   return songs("readonly", (store) => store.get(id));
 }
 
-export function removeDownload(id) {
-  return songs("readwrite", (store) => store.delete(id));
+// A newer copy may have committed before its cross-tab notification arrived.
+export async function removeDownload(id, digest) {
+  let replacement;
+  await songs("readwrite", (store) => {
+    const request = store.get(id);
+    request.onsuccess = () => {
+      const song = request.result;
+      if (!song) return;
+      if (JSON.parse(song.metadata).audio_sha256 === digest) store.delete(id);
+      else replacement = song;
+    };
+    return request;
+  });
+  return replacement;
 }
 
 async function file(url, digest, signal) {

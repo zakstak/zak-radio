@@ -488,6 +488,12 @@ pub fn load_downloads(tracks: Vec<Value>) {
 }
 
 pub fn download_changed(key: &str) {
+    // An open Save MP3 link may point at a revoked blob.
+    if first(&id("libraryTrackMenu"), "[data-download]")
+        .is_some_and(|item| prop(&item, "data-download") == key)
+    {
+        cards::close_menu(true);
+    }
     // Keep the same order as the initial load and index only the new song.
     LIBRARY.with_borrow_mut(|lib| {
         let songs = &mut lib.downloaded;

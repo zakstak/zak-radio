@@ -29,7 +29,7 @@ extern "C" {
     #[wasm_bindgen(catch, js_name = saveDownload)]
     async fn save(metadata: &str, source: &str, artwork: &str) -> Result<Record, JsValue>;
     #[wasm_bindgen(catch, js_name = removeDownload)]
-    async fn remove(id: &str) -> Result<(), JsValue>;
+    async fn remove(id: &str, digest: &str) -> Result<Option<Record>, JsValue>;
     #[wasm_bindgen(catch, js_name = prepareOffline)]
     async fn prepare_offline() -> Result<(), JsValue>;
 }
@@ -157,27 +157,44 @@ fn refresh() {
 
 // The song is playable as soon as IndexedDB commits. Installing the shell
 // can take longer or fail independently, so retry it on launch and reconnect.
-fn ensure_shell() {
-    if !window().navigator().on_line() || DOWNLOADS.with_borrow(|d| d.songs.is_empty()) {
+fn ensure_shell(download: Option<String>) {
+    if download.is_none()
+        && (!window().navigator().on_line() || DOWNLOADS.with_borrow(|d| d.songs.is_empty()))
+    {
         return;
     }
-    spawn_local(async {
-        text(
-            "downloadLaunchStatus",
-            "Preparing Zak Radio to open offline…",
-        );
+    spawn_local(async move {
+        const PENDING: &str = "Keep Zak Radio open while we set up offline access.";
+        const FAILED: &str = "Keep Zak Radio open to play offline. We’ll retry setup when you reconnect or reopen the app.";
+        let notice = download.as_ref().and_then(|name| {
+            notify_action(
+                &format!("Saved “{name}”. {PENDING}"),
+                "Show downloads",
+                open_downloads,
+            );
+            query(".snackbar-message")
+        });
+        text("downloadLaunchStatus", PENDING);
         show("downloadLaunchStatus", true);
         let failed = prepare_offline().await.is_err();
-        if failed {
-            text(
-                "downloadLaunchStatus",
-                "Keep Zak Radio open to play offline. We’ll retry setup when you reconnect or reopen the app.",
-            );
+        let show_failure = failed && DOWNLOADS.with_borrow(|d| !d.songs.is_empty());
+        show("downloadLaunchStatus", show_failure);
+        if show_failure {
+            text("downloadLaunchStatus", FAILED);
         }
-        show(
-            "downloadLaunchStatus",
-            failed && DOWNLOADS.with_borrow(|d| !d.songs.is_empty()),
-        );
+        if let (Some(name), Some(message)) = (download, notice) {
+            if message.is_connected() {
+                let status = if failed {
+                    format!("Saved “{name}”. {FAILED}")
+                } else {
+                    format!("Downloaded “{name}” on this device.")
+                };
+                message.set_text_content(Some(&status));
+                text("notifyAnnouncer", &status);
+            } else if show_failure && query(".snackbar").is_none() {
+                notify_action(FAILED, "Show downloads", open_downloads);
+            }
+        }
     });
 }
 
@@ -190,6 +207,7 @@ fn publish(key: &str, song: Option<Song>) {
         }
     });
     refresh();
+    player::release_removed_download();
     library::download_changed(key);
     player::render();
 }
@@ -218,7 +236,9 @@ fn change(key: String, digest: String) {
     spawn_local(async move {
         let name = title(&track);
         let result = if saved.is_some() {
-            remove(&key).await.map(|_| None)
+            remove(&key, &digest)
+                .await
+                .map(|record| record.and_then(Song::open))
         } else {
             notify(&format!("Downloading “{name}”…"));
             save(&track.to_string(), &media(&track), &cover(&track))
@@ -229,12 +249,11 @@ fn change(key: String, digest: String) {
         match result {
             Ok(Some(song)) => {
                 publish(&key, Some(song));
-                notify_action(
-                    &format!("Downloaded “{name}” on this device."),
-                    "Show downloads",
-                    open_downloads,
-                );
-                ensure_shell();
+                if saved.is_some() {
+                    notify("This song changed. The newer download was kept.");
+                    return;
+                }
+                ensure_shell(Some(name));
             }
             Ok(None) => {
                 publish(&key, None);
@@ -292,7 +311,7 @@ pub fn init() {
     on(&window(), "offline", |_| refresh());
     on(&window(), "online", |_| {
         refresh();
-        ensure_shell();
+        ensure_shell(None);
     });
     spawn_local(async {
         let result = read().await;
@@ -312,7 +331,7 @@ pub fn init() {
         refresh();
         let tracks = DOWNLOADS.with_borrow(|d| d.songs.values().map(|s| s.track.clone()).collect());
         library::load_downloads(tracks);
-        ensure_shell();
+        ensure_shell(None);
         radio::sync();
     });
 }

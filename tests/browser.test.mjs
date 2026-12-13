@@ -460,12 +460,22 @@ test("A stalled shell install leaves songs usable and a failed install retries o
   await page.locator("#download:enabled").click();
   try {
     await request;
-    await page.getByRole("button", { name: "Show downloads" }).click();
-    await page.locator("#libraryTracks [data-downloaded]").waitFor();
-    assert.ok(await page.locator("#librarySaveFilter").isHidden());
+    await page.locator("#download[data-downloaded]").waitFor();
+    await page.getByRole("button", { name: "Show downloads" }).waitFor();
+    assert.match(
+      await page.locator(".snackbar-message").innerText(),
+      /keep .*open/i,
+    );
   } finally {
     stalled.resolve();
   }
+  await page
+    .locator(".snackbar-message")
+    .filter({ hasText: "retry" })
+    .waitFor();
+  await page.getByRole("button", { name: "Show downloads" }).click();
+  await page.locator("#libraryTracks [data-downloaded]").waitFor();
+  assert.ok(await page.locator("#librarySaveFilter").isHidden());
   await page
     .locator("#downloadLaunchStatus")
     .filter({ hasText: "retry" })
@@ -508,7 +518,45 @@ test("Open tabs follow downloads and distinguish a replacement with the same son
   );
   await library.locator('[data-library-filter="downloaded"]').click();
   assert.equal(await preview.getAttribute("aria-label"), "Pause Glass Harbor");
+  await library.locator('#libraryTracks [data-control="more"]').click();
+  const menu = library.locator("#libraryTrackMenu");
+  await menu.getByText("Save MP3").waitFor();
   await radio.locator("#download[data-downloaded]").click();
   await library.getByText("No downloads yet").waitFor();
-  assert.ok(await library.locator("audio").evaluate((a) => !a.paused));
+  assert.ok(await menu.isHidden());
+  const audio = library.locator("audio");
+  assert.ok(await audio.evaluate((a) => !a.paused));
+  await audio.evaluate((a) => (a.currentTime = a.duration - 0.1));
+  await library.locator("#player").waitFor({ state: "hidden" });
+  assert.equal(await audio.getAttribute("src"), null);
+});
+
+test("Removing an old revision from song details preserves a newer download", async (t) => {
+  const { base, context } = await downloadContext(t);
+  const page = await context.newPage();
+  await page.goto(base + "/library?view=list");
+  await page
+    .locator('#libraryTracks [data-track-id="song0"] [data-control="more"]')
+    .click();
+  await page.getByRole("menuitem", { name: "Song details" }).click();
+  await page.locator("#queueDetailsDownload:enabled").click();
+  const remove = page.locator("#queueDetailsDownload[data-downloaded]");
+  await remove.waitFor();
+  // Simulate a write committed before its cross-tab notification arrives.
+  await page.evaluate(async () => {
+    const { saveDownload } = await import("/static/downloads.js");
+    const { tracks } = await (await fetch("/api/tracks")).json();
+    const next = tracks.find((t) => t.id === "song1");
+    await saveDownload(
+      JSON.stringify({ ...next, id: "song0" }),
+      "/media/song1/audio?v=" + next.audio_sha256,
+    );
+  });
+  await remove.click();
+  await page.locator("#queueDetailsDownload:not([data-downloaded])").waitFor();
+  await page.goto(base + "/library?filter=downloaded&view=list");
+  await page
+    .locator('#libraryTracks [data-track-id="song0"]')
+    .filter({ hasText: "Aurora" })
+    .waitFor();
 });

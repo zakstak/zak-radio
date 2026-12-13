@@ -126,6 +126,36 @@ fn local_song(who: Owner, src: &str) -> Option<Rc<downloads::Song>> {
     .filter(|song| media(&song.track) == src)
 }
 
+pub fn download_removed() -> bool {
+    PLAYER.with_borrow(|p| {
+        p.source
+            .download
+            .as_ref()
+            .is_some_and(|song| downloads::matching(&song.track).is_none())
+    })
+}
+
+// Let an active copy finish, but don't keep a removed file for replay.
+pub fn release_removed_download() {
+    if !download_removed() {
+        return;
+    }
+    let audio = audio();
+    audio.set_loop(false);
+    if !audio.paused() || starting() {
+        return;
+    }
+    if owner() == Owner::Radio {
+        let src = PLAYER.with_borrow_mut(|p| {
+            p.source.download = None;
+            p.source.src.clone()
+        });
+        audio.set_src(&src);
+    } else {
+        stop();
+    }
+}
+
 fn claim(
     who: Owner,
     src: &str,
@@ -964,6 +994,9 @@ pub fn init() {
                     notify("Couldn’t play this audio. Try again.")
                 }
                 _ => {}
+            }
+            if (name == "pause" && !self::audio().ended()) || name == "ended" {
+                release_removed_download();
             }
             report();
         });
