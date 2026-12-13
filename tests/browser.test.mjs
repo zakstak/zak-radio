@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { chromium } from "playwright-core";
-import { start } from "./fixture.mjs";
+import { start, volume } from "./fixture.mjs";
 
 test("Radio, Library and Reader share a player across desktop and phone navigation", async (t) => {
   const { base } = await start(t);
@@ -227,4 +228,216 @@ test("Android controls handle late replies, Next, Stop and Reader seeks", async 
     ]),
     [0, 6, false],
   );
+});
+
+test("Downloads survive an offline launch and play without the station", async (t) => {
+  const root = volume();
+  writeFileSync(
+    root + "/curated-tracks.json",
+    JSON.stringify({
+      tracks: { song0: { cover: "cover.png" } },
+    }),
+  );
+  writeFileSync(
+    root + "/cover.png",
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  );
+  const { base } = await start(t, root);
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
+  });
+  t.after(() => browser.close());
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 850 },
+  });
+  context.setDefaultTimeout(8000);
+  const errors = [];
+  context.on("page", (page) =>
+    page.on("pageerror", (e) => errors.push(e.stack)),
+  );
+  await context.route("https://services.home.zakstak.com/**", (r) => r.abort());
+  let page = await context.newPage();
+  await page.goto(base);
+  await page.locator("#download:enabled").click();
+  await page.locator("#download[data-downloaded]").waitFor();
+  await page.getByRole("button", { name: "Show downloads" }).click();
+  const songs = () => page.locator("#libraryTracks [data-track-id]");
+  const menu = () => page.locator("#libraryTrackMenu");
+  const song = (id) => page.locator(`#libraryTracks [data-track-id="${id}"]`);
+  const more = (id) => song(id).locator('[data-control="more"]');
+  const play = (id) => song(id).locator('[data-control="preview"]');
+  await play("song0").waitFor();
+  assert.equal(await songs().count(), 1);
+  await page.locator('[data-library-filter="all"]').click();
+  await more("song2").click();
+  await menu().getByRole("menuitem", { name: "Download", exact: true }).click();
+  await page
+    .locator('#libraryTracks [data-track-id="song2"][data-downloaded]')
+    .waitFor();
+  await page.close();
+
+  await context.setOffline(true);
+  page = await context.newPage();
+  const response = await page.goto(base);
+  assert.ok(response.fromServiceWorker());
+  await page.locator("#radioDownloads").click();
+  await play("song0").waitFor();
+  assert.equal(await songs().count(), 2);
+  assert.match(await song("song0").innerText(), /Glass Harbor/);
+  assert.match(await song("song2").innerText(), /Garden/);
+  await song("song0")
+    .locator('img[src^="blob:"]')
+    .evaluate((image) => image.decode());
+  assert.ok(await page.locator("#newStation").isDisabled());
+  await play("song0").click();
+  const playing = () =>
+    page.waitForFunction(() => {
+      const audio = document.querySelector("audio");
+      return (
+        audio.src.startsWith("blob:") && !audio.paused && audio.currentTime > 0
+      );
+    });
+  await playing();
+  await page.locator('#player [data-player="open"]').click();
+  await page.locator('#playerSheet [data-player="forward"]').click();
+  await page.locator('#playerSheet [data-player="close"]').click();
+  await page.waitForFunction(
+    () => document.querySelector("audio").currentTime > 9,
+  );
+  // The Android notification's Next command must work with no catalog.
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new CustomEvent("zakstak-native-media-command", {
+        detail: { command: "nexttrack" },
+      }),
+    ),
+  );
+  await page
+    .locator("#player .player-title")
+    .filter({ hasText: "Garden" })
+    .waitFor();
+  await playing();
+  await more("song2").click();
+  assert.match(
+    await menu().getByText("Save MP3").getAttribute("href"),
+    /^blob:/,
+  );
+  await menu().getByRole("menuitem", { name: "Remove download" }).click();
+  await play("song2").waitFor({ state: "detached" });
+  await playing();
+  await page.reload();
+  await play("song0").waitFor();
+  assert.equal(await songs().count(), 1);
+  await more("song0").click();
+  await menu().getByRole("menuitem", { name: "Remove download" }).click();
+  await page.getByText("No downloads yet").waitFor();
+
+  await context.setOffline(false);
+  await page.locator('[data-library-filter="all"]').click();
+  await play("song2").waitFor();
+  assert.equal(await songs().count(), 3);
+  assert.deepEqual(errors, []);
+});
+
+test("Corruption and full storage leave no partial download and allow retry", async (t) => {
+  const { base } = await start(t);
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.stack));
+  await page.route("https://services.home.zakstak.com/**", (r) => r.abort());
+  await page.goto(base + "/library?view=list");
+  await page
+    .locator('#libraryTracks [data-track-id="song1"] [data-control="preview"]')
+    .click();
+  await page.waitForFunction(
+    () => document.querySelector("audio").currentTime > 0,
+  );
+  const button = page.locator('#player [data-player="download"]');
+  await page.route(
+    "**/media/song1/audio?*",
+    async (route) => {
+      const response = await route.fetch();
+      const body = await response.body();
+      body[0] ^= 1;
+      await route.fulfill({ response, body });
+    },
+    { times: 1 },
+  );
+  await button.click();
+  await page
+    .locator(".snackbar-message")
+    .filter({ hasText: "Couldn’t download this song" })
+    .waitFor();
+  assert.equal(await button.getAttribute("aria-label"), "Download");
+  assert.equal(
+    await page.locator("#libraryTracks [data-downloaded]").count(),
+    0,
+  );
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function () {
+      IDBObjectStore.prototype.put = put;
+      throw new DOMException("Full", "QuotaExceededError");
+    };
+  });
+  await page.locator(".snackbar-action").click();
+  await page
+    .locator(".snackbar-message")
+    .filter({ hasText: "Storage is full" })
+    .waitFor();
+  assert.equal(await button.getAttribute("aria-label"), "Download");
+  assert.equal(
+    await page.locator("#libraryTracks [data-downloaded]").count(),
+    0,
+  );
+  await page.locator(".snackbar-action").click();
+  await page
+    .locator('#player [data-player="download"][data-downloaded]')
+    .waitFor();
+  // Saving must not reset the in-flight preview.
+  assert.match(
+    await page.locator("audio").getAttribute("src"),
+    /\/media\/song1\//,
+  );
+  const toggle = page.locator('#player [data-player="toggle"]');
+  await toggle.click();
+  await page.context().setOffline(true);
+  await toggle.click();
+  await page.waitForFunction(() => {
+    const audio = document.querySelector("audio");
+    return (
+      audio.src.startsWith("blob:") && !audio.paused && audio.currentTime > 0
+    );
+  });
+  await page.context().setOffline(false);
+  await page.reload();
+  await page
+    .locator(
+      '#libraryTracks [data-track-id="song1"][data-downloaded] [data-control="preview"]',
+    )
+    .click();
+  await page.waitForFunction(() => {
+    const audio = document.querySelector("audio");
+    return audio.src.startsWith("blob:") && audio.currentTime > 0;
+  });
+  await page.context().setOffline(true);
+  await page.locator("#libraryReconnect").waitFor();
+  assert.ok(
+    await page
+      .locator(
+        '#libraryTracks [data-track-id="song2"] [data-control="preview"]',
+      )
+      .isDisabled(),
+  );
+  await page.locator('[data-library-filter="downloaded"]').click();
+  assert.equal(await page.locator("#libraryTracks [data-track-id]").count(), 1);
+  assert.deepEqual(errors, []);
 });

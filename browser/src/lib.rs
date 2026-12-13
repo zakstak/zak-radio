@@ -1,6 +1,7 @@
 mod api;
 mod covers;
 mod dom;
+mod downloads;
 mod icons;
 mod library;
 mod lyrics;
@@ -17,6 +18,7 @@ pub fn start() {
     player::init();
     lyrics::init();
     library::init();
+    downloads::init();
     reader::init();
     radio::init();
     router::init();

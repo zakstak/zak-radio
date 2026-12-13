@@ -62,6 +62,9 @@ messages, and announcements.
 - **Add**: the song action that opens Add to station, at every width.
 - **Preview**: play a song privately in Library. The player says "Preview" at
   every width.
+- **Download** keeps a song on this device for offline playback. **Downloaded**
+  filters Library to those songs. **Remove download** deletes the local copy.
+  **Save MP3** exports a file outside Zak Radio.
 - **Your likes**: the Library filter for songs liked in this browser or app.
   Filter stations can't use it, so saving it makes a hand-picked station of the
   songs shown. A filter station started from it includes every song, and the

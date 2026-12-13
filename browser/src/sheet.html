@@ -56,11 +56,15 @@
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 6.5h11M4 12h11M4 17.5h7M18 14v7M14.5 17.5h7"></path></svg
         ><span class="player-action-label">Add</span></button
-      ><a class="button player-download" download="" data-player="download"
-        ><svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg
-        ><span class="player-action-label">Download</span></a
+      ><button
+        class="button player-download"
+        type="button"
+        data-player="download"
       >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg
+        ><span class="player-action-label" data-download-label>Download</span>
+      </button>
     </div>
     <div class="range-row player-sheet-progress">
       <span class="player-time tabular"></span>

@@ -36,6 +36,14 @@ the shared dock, full player and audio element. `radio/`, `library/` and
 browser Media Session API and the
 [Zak Radio Android app's playback bridge](docs/native-playback.md).
 
+`downloads.rs` manages device-local songs. `static/downloads.js` checks the
+audio digest and size and commits each MP3, its metadata and optional artwork
+as one IndexedDB record. The player matches the catalog URL including its
+digest, then holds the local blob URL until playback switches sources.
+`src/offline.js` is the service worker served at `/offline.js`. It installs
+the app shell on the first download and falls back to it on network failure.
+API responses and live station state stay out of the offline cache.
+
 The shared crate supplies search matching and MP3 frame checks to both server
 and browser. The browser build optimizes the WebAssembly with Binaryen and
 produces Brotli and gzip variants. Clients that request ranges receive the

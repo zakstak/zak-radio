@@ -108,6 +108,7 @@ async fn audit(app: &App, mode: Audit) -> Result<Checks> {
             "index.html",
             "styles.css",
             "boot.js",
+            "downloads.js",
             "wasm/radio.js",
             "wasm/radio_bg.wasm",
             "wasm/radio.js.br",

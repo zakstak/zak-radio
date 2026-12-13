@@ -88,10 +88,16 @@
     <span class="range-end player-time tabular"></span>
   </div>
   <div class="player-extras">
-    <a class="button-quiet player-download" download="" data-player="download"
-      ><svg viewBox="0 0 24 24" aria-hidden="true">
+    <button
+      class="button-quiet player-download"
+      type="button"
+      data-player="download"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg
-      ><span class="player-action-label">Download</span></a
+      ><span class="player-action-label" data-download-label
+        >Download</span
+      ></button
     ><button class="button player-live" type="button" data-player="live">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <circle class="is-solid" cx="12" cy="12" r="2.2"></circle>

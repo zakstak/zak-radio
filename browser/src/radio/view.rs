@@ -113,14 +113,13 @@ fn song(track: &Value) {
             .collect::<Vec<_>>()
             .join(" · "),
     );
-    attr("download", "href", &media(track));
-    attr("download", "download", &format!("{name}.mp3"));
-    let _ = id("download").remove_attribute("aria-disabled");
-    if track["has_cover"] == true {
+    crate::downloads::bind(&id("download"), track);
+    let artwork = cover(track);
+    if !artwork.is_empty() {
         class(&id("cover"), "hidden", false);
         class(&id("emptyCover"), "hidden", true);
         class(&id("emptyCover"), "grid", false);
-        crate::covers::load(&id("cover"), &cover(track));
+        crate::covers::load(&id("cover"), &artwork);
     } else {
         fallback();
     }
@@ -184,8 +183,8 @@ fn failed(code: u16) {
     show("titleToggle", false);
     show("radioErrorActions", true);
     show("radioMainStation", selected() != "main");
-    let _ = id("download").remove_attribute("href");
-    attr("download", "aria-disabled", "true");
+    let _ = id("download").remove_attribute("data-download");
+    disabled("download", true);
     if player::owner() == Owner::Radio {
         player::stop();
     }
@@ -911,7 +910,7 @@ pub(super) fn init() {
             text("queueDetailsTitle", &title(&t));
             text("queueDetailsMeta", &byline(&t));
             text("queueDetailsDescription", string(&t["summary"]));
-            attr("queueDetailsDownload", "href", &media(&t));
+            crate::downloads::bind(&id("queueDetailsDownload"), &t);
             router::open("queueDetails");
             return;
         }

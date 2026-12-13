@@ -228,11 +228,12 @@ pub(super) fn filter(save_shown: bool) {
             .results
             .hits
             .iter()
-            .map(|(i, _)| lib.entries[*i].id().to_owned())
+            .map(|(i, _)| lib.songs()[*i].id().to_owned())
             .collect();
         (query, lib.page.filter.clone(), ids)
     });
-    if filter == "mine" && save_shown {
+    let local = matches!(filter.as_str(), "mine" | "downloaded");
+    if local && save_shown {
         open(
             Source::List {
                 members: shown,
@@ -244,12 +245,15 @@ pub(super) fn filter(save_shown: bool) {
         );
         return;
     }
-    let mode = if filter == "mine" { "all" } else { &filter };
+    let mode = if local { "all" } else { &filter };
     let mut note = String::new();
-    if filter == "mine" {
-        note = "Filter stations can’t use Your likes, which are kept in this browser.".into();
+    if local {
+        note = format!(
+            "Filter stations can’t use {}. This filter is local to this device.",
+            label(&filter)
+        );
         if !shown.is_empty() && shown.len() <= 400 {
-            note.push_str(" You can keep the songs you liked as a hand-picked station instead.");
+            note.push_str(" You can keep these songs as a hand-picked station instead.");
         }
     } else if save_shown {
         let matches = LIBRARY.with_borrow(|lib| {

@@ -55,6 +55,18 @@ Local endpoints:
 - Readiness: <http://127.0.0.1:8793/health>
 - Process liveness: <http://127.0.0.1:8793/live>
 
+## Listen offline
+
+Choose **Download** on Radio, in the player, or in a song’s Library menu.
+Open **Library > Downloaded** to search and play saved songs on this device.
+Use **Remove download** in the song menu to free space. **Save MP3** exports
+a separate file. Neither action changes the shared library.
+
+Downloads belong to this browser profile or Android app. Clearing site or
+app data removes them, and the browser may reclaim storage when space runs
+low. Reopening offline requires HTTPS or localhost and service worker support.
+Live stations and station changes still need a connection.
+
 ## Add songs
 
 Signed-in listeners can use **Library > Add song** when the service has an SSO

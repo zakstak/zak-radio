@@ -219,6 +219,13 @@ fn card(lib: &Library, entry: &Entry, hit: Match, index: usize, shelf: bool) -> 
         append(&body, &note);
     }
     let meta = el("p", "track-card-meta tabular", "");
+    if downloads::matching(track).is_some() {
+        put(&card, "data-downloaded", "");
+        let badge = el("span", "track-card-downloaded", "");
+        put(&badge, "title", "Downloaded");
+        badge.set_inner_html(r#"<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9"/><path d="M6 10l3 3 5-6"/></svg><span class="sr-only">Downloaded</span>"#);
+        append(&meta, &badge);
+    }
     let artist = el("span", "track-card-artist", "");
     let artist_name = track["artist"]
         .as_str()
@@ -507,6 +514,10 @@ fn empty(lib: &Library, searching: bool, scoped: bool) -> Element {
                 "You haven’t liked any songs here yet".into(),
                 "Songs you like on Radio or in the player collect here. Likes are kept in this browser or app.",
             ),
+            "downloaded" if lib.downloaded.is_empty() => (
+                "No downloads yet".into(),
+                "Choose Download in a song’s menu or in the player to listen offline on this device.",
+            ),
             _ => (
                 "Nothing here yet".into(),
                 "No songs fit this filter right now. Try another filter or show every song.",
@@ -632,7 +643,19 @@ pub(super) fn render(lib: &Library) {
         Some((prop(&card, "data-track-id"), prop(&e, "data-control")))
     });
     clear(&grid);
-    if lib.entries.is_empty() {
+    if p.filter == "downloaded" && downloads::storage() != downloads::Storage::Ready {
+        let loading = downloads::storage() == downloads::Storage::Loading;
+        put(&grid, "aria-busy", &loading.to_string());
+        show("libraryCount", false);
+        let message = if loading {
+            "Loading downloads…"
+        } else {
+            "Downloads need access to storage on this device. Allow site storage and reopen Zak Radio."
+        };
+        append(&grid, &el("p", "empty-state library-state", message));
+        return;
+    }
+    if lib.songs().is_empty() && p.filter != "downloaded" {
         loading(&grid);
         return;
     }
@@ -644,7 +667,7 @@ pub(super) fn render(lib: &Library) {
     } else {
         let fragment = document().create_document_fragment();
         for (i, &(index, hit)) in results.hits.iter().take(lib.limit).enumerate() {
-            let _ = fragment.append_child(&card(lib, &lib.entries[index], hit, i, false));
+            let _ = fragment.append_child(&card(lib, &lib.songs()[index], hit, i, false));
         }
         let _ = grid.append_child(&fragment);
         if total > lib.limit {
@@ -713,12 +736,14 @@ pub(super) fn connectivity() {
         "#newStation,#librarySaveFilter,[data-control=preview],[data-needs-server],[data-control=listen]",
     ) {
         let local = prop(&control, "data-control") == "preview"
-            && player::owner() == Owner::Library
             && control
                 .closest("[data-track-id]")
                 .ok()
                 .flatten()
-                .is_some_and(|n| prop(&n, "data-track-id") == current);
+                .is_some_and(|n| {
+                    n.has_attribute("data-downloaded")
+                        || player::owner() == Owner::Library && prop(&n, "data-track-id") == current
+                });
         let disabled = offline && !local;
         flag(&control, "disabled", disabled);
         if control.tag_name() == "A" {
@@ -792,21 +817,34 @@ pub(super) fn menu(
         append(&menu, &item);
     }
     if let Some(track) = track {
-        let link = el("a", "library-menu-download", "");
-        put(&link, "href", &media(track));
-        put(&link, "download", &format!("{name}.mp3"));
-        put(&link, "role", "menuitem");
-        put(&link, "data-lib", "download");
-        append(&link, &el("span", "", "Download"));
+        let download = button("", "library-menu-download", "download");
+        put(&download, "role", "menuitem");
+        let label = el("span", "", "");
+        put(&label, "data-download-label", "");
+        append(&download, &label);
         append(
-            &link,
+            &download,
             &el(
                 "span",
                 "library-menu-size tabular",
                 &file_size(number(&track["audio_bytes"])),
             ),
         );
-        append(&menu, &link);
+        downloads::bind(&download, track);
+        append(&menu, &download);
+        let saved = downloads::matching(track);
+        if saved.is_some() || radio::connected() {
+            let link = el("a", "", "Save MP3");
+            put(
+                &link,
+                "href",
+                &saved.map_or_else(|| media(track), |s| s.audio.clone()),
+            );
+            put(&link, "download", &format!("{name}.mp3"));
+            put(&link, "role", "menuitem");
+            put(&link, "data-lib", "export");
+            append(&menu, &link);
+        }
     }
     TRIGGER.set(Some(trigger.clone()));
     put(trigger, "aria-expanded", "true");
@@ -1228,7 +1266,7 @@ pub(super) fn init() {
     let banner = el(
         "p",
         "library-reconnect",
-        "Reconnecting… You can browse loaded songs. New previews and station changes return when Zak Radio reconnects.",
+        "Reconnecting… You can play downloaded songs while you’re offline.",
     );
     banner.set_id("libraryReconnect");
     put(&banner, "role", "status");

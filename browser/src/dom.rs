@@ -221,6 +221,12 @@ pub fn cover(track: &Value) -> String {
     if track["has_cover"] != true {
         return String::new();
     }
+    if let Some(saved) = crate::downloads::matching(track)
+        && saved.track["cover_sha256"] == track["cover_sha256"]
+        && let Some(url) = &saved.cover
+    {
+        return url.clone();
+    }
     format!(
         "/media/{}/cover?v={}",
         encode(string(&track["id"])),

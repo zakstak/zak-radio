@@ -20,6 +20,7 @@ pub fn web(route: &mut Router) {
     route.get("/", shell);
     route.get("/reader", shell);
     route.get("/library", shell);
+    route.get("/offline.js", offline);
     route.get("/static/{*file}", asset);
     route.get("/health", health::health);
     route.get("/live", async || {
@@ -34,6 +35,14 @@ pub fn web(route: &mut Router) {
     route.get("/media/{id}/{kind}", media);
     route.get("/api/track/{id}", text);
     route.fallback(missing);
+}
+
+// A release changes the worker script even when only the Wasm or CSS changed.
+// The browser then installs a matching, complete shell for offline launches.
+async fn offline() -> Response {
+    format!("// Zak Radio {RELEASE}\n{}", include_str!("offline.js"))
+        .with_header("content-type", "text/javascript; charset=utf-8")
+        .with_header("cache-control", "no-cache")
 }
 
 async fn shell(Extension(app): Extension<App>) -> Result<Response> {

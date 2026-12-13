@@ -229,6 +229,14 @@
                 </svg>
               </button>
               <div id="radioErrorActions" class="state-actions" hidden>
+                <a
+                  id="radioDownloads"
+                  class="button"
+                  href="/library?filter=downloaded"
+                  data-route="/library?filter=downloaded"
+                  hidden
+                  >Play downloads</a
+                >
                 <button id="radioRetry" class="button is-primary" type="button">
                   Try again
                 </button>
@@ -389,11 +397,11 @@
                   ></path></svg
                 ><span class="song-add-label">Add</span>
               </button>
-              <a id="download" class="track-action" aria-disabled="true"
-                ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <button id="download" class="track-action" type="button" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg
-                ><span>Download</span></a
-              >
+                ><span data-download-label>Download</span>
+              </button>
               <button
                 id="lyricsQuickOpen"
                 class="track-action lyrics-quick-open"
@@ -952,6 +960,13 @@
                 class="library-group-filter"
                 hidden
               ></span
+              ><button
+                class="filter-chip"
+                type="button"
+                data-library-filter="downloaded"
+                aria-pressed="false"
+              >
+                Downloaded</button
               ><button
                 class="filter-chip"
                 type="button"
@@ -1751,7 +1766,9 @@
         </div>
         <p id="queueDetailsMeta"></p>
         <p id="queueDetailsDescription" class="prompt-copy"></p>
-        <a id="queueDetailsDownload" class="button" download>Download song</a>
+        <button id="queueDetailsDownload" class="button" type="button">
+          <span data-download-label>Download</span>
+        </button>
       </div>
     </dialog>
 

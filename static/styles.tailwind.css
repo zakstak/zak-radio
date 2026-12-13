@@ -4750,6 +4750,24 @@ html:root[data-zs-theme="radio"] {
   .track-card-artist {
     @apply min-w-0 truncate;
   }
+  .track-card-downloaded {
+    @apply shrink-0;
+  }
+  .track-card-downloaded svg {
+    @apply size-4 fill-current;
+  }
+  .track-card-downloaded path {
+    @apply fill-none stroke-radio-bg stroke-2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .track-card-downloaded,
+  button[data-downloaded] {
+    color: var(--zs-signal-readable);
+  }
+  button[data-downloaded] svg path {
+    d: path("M5 12l4 4L19 6");
+  }
   .track-card-sep,
   .track-card-duration {
     @apply shrink-0;
