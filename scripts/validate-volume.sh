@@ -31,4 +31,4 @@ for sqlite_sidecar in station.sqlite3-wal station.sqlite3-shm; do
   fi
 done
 
-go run "$repo_root/cmd/zak-radio" "$validation_flag" "$volume_root" >/dev/null
+cargo run --quiet --locked --manifest-path "$repo_root/Cargo.toml" -- "$validation_flag" "$volume_root" >/dev/null

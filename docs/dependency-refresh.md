@@ -1,5 +1,7 @@
 # Dependency refresh, November 26, 2026
 
+This historical record covers the Go release before the Rust port.
+
 The refresh starts at GitHub `main` commit
 `2c3e6d9f6bac0e143f9b2fee0696ca03fc124557`.
 

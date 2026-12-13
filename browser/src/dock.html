@@ -1,0 +1,136 @@
+<div class="player-line" aria-hidden="true"><span></span></div>
+<button class="button player-follow" type="button" data-player="follow">
+  Back to narration
+</button>
+<div class="player-inner">
+  <a
+    class="player-art"
+    tabindex="-1"
+    aria-hidden="true"
+    data-player="navigate"
+  ></a
+  ><button
+    class="icon-button player-contents"
+    type="button"
+    aria-label="Contents"
+    title="Contents"
+    aria-haspopup="dialog"
+    data-player="contents"
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h1M4.5 12h1M4.5 17.5h1"
+      ></path>
+    </svg>
+  </button>
+  <div class="player-meta">
+    <p class="player-kicker">
+      <span class="player-source"></span><span class="player-context"></span>
+    </p>
+    <a class="player-title" data-player="navigate"></a>
+    <p class="player-note"></p>
+  </div>
+  <span class="player-expand" aria-hidden="true"
+    ><svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m6 14.5 6-6 6 6"></path></svg></span
+  ><button
+    class="player-open"
+    type="button"
+    aria-haspopup="dialog"
+    data-player="open"
+  ></button>
+  <div class="player-transport">
+    <button
+      class="icon-button player-skip"
+      type="button"
+      aria-label="Back 10 seconds"
+      title="Back 10 seconds"
+      data-player="back"
+    >
+      <span class="player-skip-label tabular" aria-hidden="true"
+        >−10</span
+      ></button
+    ><button
+      class="play-button player-toggle"
+      type="button"
+      data-player="toggle"
+    ></button
+    ><button
+      class="icon-button player-skip"
+      type="button"
+      aria-label="Forward 10 seconds"
+      title="Forward 10 seconds"
+      data-player="forward"
+    >
+      <span class="player-skip-label tabular" aria-hidden="true"
+        >+10</span
+      ></button
+    ><label class="player-rate"
+      ><span class="sr-only">Playback speed</span
+      ><select class="player-rate-select tabular"></select
+    ></label>
+  </div>
+  <div class="range-row player-progress">
+    <span class="player-time tabular"></span>
+    <div class="range-track">
+      <div class="range-fill"></div>
+      <div class="range-thumb"></div>
+      <input
+        class="range-input"
+        type="range"
+        min="0"
+        max="0"
+        step="0.1"
+        value="0"
+        aria-label="Playback position"
+      />
+    </div>
+    <span class="range-end player-time tabular"></span>
+  </div>
+  <div class="player-extras">
+    <a class="button-quiet player-download" download="" data-player="download"
+      ><svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg
+      ><span class="player-action-label">Download</span></a
+    ><button class="button player-live" type="button" data-player="live">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle class="is-solid" cx="12" cy="12" r="2.2"></circle>
+        <path
+          d="M8.2 8.2a5.4 5.4 0 0 0 0 7.6M15.8 8.2a5.4 5.4 0 0 1 0 7.6M5.4 5.4a9.3 9.3 0 0 0 0 13.2M18.6 5.4a9.3 9.3 0 0 1 0 13.2"
+        ></path></svg
+      ><span class="player-action-label"></span></button
+    ><button
+      class="button player-station-action"
+      type="button"
+      data-player="skip"
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 6l8 6-8 6zM18 5v14"></path></svg
+      ><span class="player-action-label"></span>
+    </button>
+    <div class="volume-control player-volume" data-level="high">
+      <button
+        class="icon-button volume-mute"
+        type="button"
+        aria-label="Mute"
+        title="Mute"
+        aria-pressed="false"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="is-solid" d="M4.5 9.5h3l4-3.5v12l-4-3.5h-3z"></path>
+          <path class="volume-wave-1" d="M15 9.5a3.5 3.5 0 0 1 0 5"></path>
+          <path class="volume-wave-2" d="M17.5 7a7 7 0 0 1 0 10"></path>
+        </svg></button
+      ><input
+        class="volume-range"
+        type="range"
+        min="0"
+        max="100"
+        step="5"
+        aria-label="Volume"
+        style="--volume: 100%"
+        aria-valuetext="100%"
+      />
+    </div>
+  </div>
+</div>

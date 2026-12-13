@@ -47,7 +47,7 @@ case "$identity_receipt/" in
     ;;
 esac
 script_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-command -v go >/dev/null
+command -v cargo >/dev/null
 command -v python3 >/dev/null
 command -v ln >/dev/null
 command -v tar >/dev/null

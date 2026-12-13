@@ -29,7 +29,7 @@ repository snapshot scripts protect the database, media, Reader artifacts,
 trusted media digests, and curated metadata together.
 
 The current schema and ordered migrations are defined in
-[`migration_schema.go`](internal/application/migration_schema.go). Restore with
+[`src/schema.sql`](src/schema.sql) and [`src/db/migrate.rs`](src/db/migrate.rs). Restore with
 the release that authored the snapshot, then let a newer release migrate a
 separate copy. An upgrade from before creator attribution retires temporary
 stations that cannot be assigned to a creator; the main station is retained.
@@ -40,11 +40,19 @@ transactions or be combined with stale `-wal`/`-shm` files.
 
 ## Quiesced volume backup
 
-Run the maintenance commands on a Linux operator host with this repository, Go
-1.27.3+, Python 3, `bash`, `sqlite3`, `rsync`, GNU `tar`, GNU `sha256sum`, and
+Run the maintenance commands on a Linux operator host with this repository, Rust
+1.99+, Cargo, a C compiler, Python 3, `bash`, `sqlite3`, `rsync`, GNU `tar`, GNU `sha256sum`, and
 Linux `flock` installed. The scratch application container intentionally
 contains none of those administration tools. Rootful ownership provisioning
-additionally requires util-linux (`setpriv`).
+additionally requires util-linux (`setpriv`). When checking a volume held
+open by its directory descriptor, the validator reads the database from that
+descriptor into a private temporary file so SQLite cannot reopen a different
+directory. Allow up to 512 MiB of free temporary space for that copy.
+
+Stopped-volume validation recognizes the Kiln archive
+`suno-organized-2026-06-27/` and the local `music-library/` layout. If both
+are present, validation stops because it cannot establish which catalog the
+service uses.
 
 Stop the service and wait for its process to exit. Then create a checkpointed,
 hashed snapshot outside the retained volume:

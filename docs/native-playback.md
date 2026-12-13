@@ -1,31 +1,49 @@
-# Vessel native playback
+# Playback in the Zak Radio Android app
 
-Zak Radio shares one HTML media element across Radio, Library and Reader. When
-the page runs inside Vessel (the Android WebView host), `static/platform.js`
-reports playback to the host over `window.ZakstakNativeBridge` so Vessel can
-hold a media foreground service, MediaSession notification and partial wake lock
-while the phone is locked. Chromium keeps HTML-media audio focus. Browsers
-without the bridge keep the plain MediaSession path.
+Radio, Library and Reader share one HTML audio element. The standalone Zak Radio
+Android app (`com.zakstak.radio`) loads the site in a WebView. The app provides
+`window.ZakstakNativeBridge` to the main frame at `https://music.home.zakstak.com`.
+
+`browser/src/native.rs` reports playback over that bridge so the app can run a
+foreground media service, show a media notification and hold a partial wake lock
+while the phone is locked. The WebView retains audio focus. Browsers without the
+bridge use the Media Session API when available.
 
 ## Messages
 
 All messages are JSON with `schema: "zakstak.native.v1"`.
 
-| Direction   | `type`          | Fields                                         | Meaning                                                                              |
-| ----------- | --------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------ |
-| page → host | `hello`         | `product`                                      | Sent once at load to request capabilities.                                           |
-| host → page | `capabilities`  | `mediaBuffering`, `foregroundMediaPreparation` | Optional features this host supports.                                                |
-| page → host | `media`         | `state`, `title`, `subtitle`                   | `playing`, `buffering`, `paused` or `none`. Deduplicated.                            |
-| page → host | `media.prepare` | `requestId`, `title`, `subtitle`               | Ask the host to start foreground protection before audio starts.                     |
-| host → page | `media.ready`   | `requestId`, `ready`                           | Preparation result. The page waits at most 5.5 seconds, then treats it as not ready. |
+| Direction   | `type`          | Fields                                                          | Meaning                                                                              |
+| ----------- | --------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| page → host | `hello`         | `product`                                                       | Sent once at load to request capabilities.                                           |
+| host → page | `capabilities`  | `mediaBuffering`, `foregroundMediaPreparation`, `mediaSkipNext` | Optional features this host supports.                                                |
+| page → host | `media`         | `state`, `title`, `subtitle`, `canSkipNext`                     | `playing`, `buffering`, `paused` or `none`. Deduplicated.                            |
+| page → host | `media.prepare` | `requestId`, `title`, `subtitle`                                | Ask the host to start foreground protection before audio starts.                     |
+| host → page | `media.ready`   | `requestId`, `ready`                                            | Preparation result. The page waits at most 5.5 seconds, then treats it as not ready. |
 
 Native transport controls arrive as a `zakstak-native-media-command` window
-event with `detail.command` set to `play`, `pause` or `stop`.
+event with `detail.command` set to `play`, `pause`, `stop` or `nexttrack`.
 
-Older hosts don't advertise the optional features. Then the page skips
-`media.prepare` and reports `buffering` as `paused`. If Play comes before the
-`capabilities` reply, the page waits up to one second for it, once per page
-load.
+If Play comes before the app replies with `capabilities`, the page waits up to
+one second for the reply, once per page load. The page sends `media.prepare`
+only when the app advertises `foregroundMediaPreparation`. Without
+`mediaBuffering`, it reports `buffering` as `paused`.
+
+## Next on Android
+
+Start playback on the phone. Android Auto and the notification shade control
+the same media session. The app advertises Next when the page sends
+`canSkipNext: true`. Older app versions ignore the extra field. The updated app
+keeps Next hidden when an older page omits it.
+
+- **Radio** skips the song for everyone on the station. Listeners without
+  control of that station cannot skip.
+- **Library** advances the private preview in the current results.
+- **Reader** advances to the next narrated segment, skipping text without audio.
+
+The page checks the current player and permissions again on each command.
+Changing a Library filter or losing station access can remove Next while the
+same track continues playing.
 
 ## Playback rules
 
@@ -34,10 +52,10 @@ load.
   a locked phone keeps foreground protection between tracks. Reader does the
   same between segments: when it claims the next segment and will start it once
   it loads, it reports `buffering`. At the end of an item it reports `paused`.
-- **Prepare before play.** Before starting a paused element, `ZakAudio.play()`
+- **Prepare before play.** Before starting a paused element, `player::play()`
   waits for `media.ready`. It checks again that the play is still wanted when
   the reply arrives. A rejected or timed-out preparation leaves Radio paused.
-- **Explicit Pause wins.** `ZakAudio.pause()` cancels an in-flight play. It also
+- **Explicit Pause wins.** `player::pause()` cancels an in-flight play. It also
   cancels a start that Reader deferred until the next segment's metadata loads.
 - **Old starts cannot change a new start.** After Pause, an owner or source
   change, or another Play, a late result from the old `play()` cannot suspend
@@ -53,10 +71,14 @@ load.
 - **Errors aren't playing.** A media error can stop audio without a pause event,
   so the page reports it as `paused`, or as `buffering` while Radio recovers.
 
-Vessel bounds continuous buffering on its side. This bridge does not replace the
-HTML player with a native player, and it doesn't keep playback alive if the
-WebView process dies.
+The app limits how long continuous buffering keeps its foreground service
+active. Playback stops if the WebView process dies.
 
 ## Device checks
 
-Locked-phone behavior needs a device check with the matching Vessel release.
+The Chromium test simulates the app's bridge. To check locked-phone playback,
+start a song in the Zak Radio Android app, lock the phone and let the station
+advance. Check that the notification follows the new song and that Pause, Play
+and Stop control playback. Try Next from both Android Auto and the notification
+shade. Check that it disappears on a listen-only station and on the last
+narrated segment of a Reader item.

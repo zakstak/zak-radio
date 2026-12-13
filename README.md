@@ -1,20 +1,21 @@
 # Zak Radio
 
-Zak Radio is a Go service for shared radio, saved and temporary stations, a
-searchable music library, and Reader audio. Radio, Library, and Reader share one
-browser shell and audio element.
-
-The Go backend, SQLite schema, browser assets, and retained data-volume contract
-in this repository are the product source of truth. See
-[`ARCHITECTURE.md`](ARCHITECTURE.md) for the code layout.
+Zak Radio runs shared radio, saved and temporary stations, a searchable music
+library, and Reader narration. The server uses [Laravel Rust](https://laravel.com/blog/introducing-laravel-for-rust)
+and SQLite. The browser runs Rust compiled to WebAssembly. All three views
+share the same shell and audio element. See [Architecture](ARCHITECTURE.md)
+for the code layout.
 
 ## Run locally
 
-Install Go 1.27.4+ and Node 24+. Build the browser assets:
+On Linux, install rustup, a C compiler for bundled SQLite, Node 24 or later,
+and npm. The checkout pins Rust 1.99.0. One command installs the locked npm
+dependencies, adds the WebAssembly target and builds both applications. If
+the matching wasm-bindgen CLI is missing, setup installs it in
+`target/browser-tools/` for this checkout.
 
 ```bash
-npm ci
-npm run build:css
+npm run setup
 ```
 
 Run the service against a separate development data root:
@@ -27,7 +28,7 @@ export ZAK_RADIO_READER_LIBRARY="$ZAK_RADIO_METADATA_ROOT/reader-library"
 export ZAK_RADIO_ALLOWED_HOSTS=loopback
 export ZAK_RADIO_ALLOWED_ORIGINS=loopback
 
-go run ./cmd/zak-radio --host 127.0.0.1 --port 8793
+cargo run --locked -- --host 127.0.0.1 --port 8793
 ```
 
 The data root must contain `curated-tracks.json`. The archive must contain
@@ -126,26 +127,25 @@ migrated database. Roll back with the matching pre-upgrade volume snapshot.
 ## Build and test
 
 ```bash
-go build ./cmd/zak-radio
-go test -race ./cmd/... ./internal/...
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+cargo clippy --locked --manifest-path browser/Cargo.toml --target wasm32-unknown-unknown -- -D warnings
+cargo build --locked
+npm run build
 npm test
 ```
 
-Pragma provides formatting, lint, generated-artifact checks, secret scanning,
-and pre-push Go, Node, and Python checks. Install
-[Pragma](https://github.com/zakstak/pragma) from its latest main branch, then
-configure this checkout:
+The integration tests run the server on disposable volumes and use a local
+Chromium for playback and navigation at desktop and phone widths. Set
+`CHROMIUM` if the executable is outside `/usr/bin/chromium`. Set `RADIO_BIN`
+and `RADIO_STATIC` to exercise a specific executable and asset directory.
+The tests need no live catalog or credentials.
+Run `python3 -m pytest scripts/test_verify_runtime.py` to check the deployment
+verifier.
 
-```bash
-~/.pragma/install.sh --agent "$PWD"
-prek run --all-files
-prek run --all-files --stage pre-push
-```
-
-The checked-in wrappers use the local `pragma.home` Git setting or
-`PRAGMA_HOME`. Python helper regression checks use Pragma's pinned pytest tool
-bundle. The Go recovery tests also exercise the retained-volume maintenance
-scripts against isolated fixtures.
+Rebuild with `npm run build` after editing browser or shared Rust. Generated
+bindings and WebAssembly in `static/wasm/` are local build products.
 
 `static/styles.tailwind.css` is the editable Tailwind v4 source.
 `static/styles.css` is generated, served by the application, and must match it.
@@ -157,8 +157,7 @@ Its SHA-256 is
 switcher adapts the canonical one in two ways: compact launcher tiles (name and
 monogram), and a fallback note that links Fleet when the service directory
 doesn't load. It shares the canonical directory validation and reliable Fleet
-fallback. `npm test` checks those adaptations and failed-directory refresh
-behavior.
+fallback.
 
 Interface wording follows [docs/ui-glossary.md](docs/ui-glossary.md).
 
@@ -180,19 +179,36 @@ or its dependencies in the source tree. The package script first compiles a
 static Linux binary, compresses it for Kiln's per-file upload limit, then
 generates a compact Kiln context containing only:
 
-- a compressed archive containing the Go server binary;
+- a compressed archive containing the Rust server binary;
 - the browser runtime assets;
 - an optional validated timed-lyrics and subject-title bundle;
 - a `FROM scratch` Dockerfile;
 - the required Kiln manifest and package integrity metadata.
 
-Create a local, loopback-only package:
+Install the musl C toolchain (e.g. `musl-tools` on Debian) and the Rust
+target. Run setup above first so the checked-in CSS is current.
+To create a loopback-only package on x86-64, run
 
 ```bash
+rustup target add x86_64-unknown-linux-musl
 manifest="$(scripts/prepare-kiln-package.sh)"
+scripts/verify-release-package.sh "$(dirname "$manifest")"
 ```
 
-For a routed package, use the exact hostnames and the exact Kiln ingress peer:
+On a host matching the package architecture, run the following rehearsal with
+the [recovery tools](RECOVERY.md#quiesced-volume-backup) installed. It uses a
+disposable schema-18 database and checks migration, backup, restore and
+tamper detection.
+
+```bash
+npm run test:recovery -- "$(dirname "$manifest")"
+```
+
+For ARM64, install the `aarch64-unknown-linux-musl` Rust target and pass
+`--arch arm64`. Cross-compiling also requires `aarch64-linux-musl-gcc` or the
+equivalent compiler in `CC_aarch64_unknown_linux_musl`.
+
+For a routed package, use the exact hostnames and the exact Kiln ingress peer.
 
 ```bash
 route_hosts="music.home.zakstak.com"

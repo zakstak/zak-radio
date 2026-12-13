@@ -8,12 +8,6 @@
 /vendor/
 /.venv/
 
-# Go build, test, and profiling output
-/zak-radio
-*.test
-*.out
-*.prof
-
 # Python helper artifacts
 __pycache__/
 *.py[cod]
@@ -35,3 +29,8 @@ __pycache__/
 /.vscode/
 .DS_Store
 Thumbs.db
+
+# Cargo build output
+/target/
+/browser/target/
+/static/wasm/
