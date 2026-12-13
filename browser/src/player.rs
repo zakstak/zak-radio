@@ -1,9 +1,9 @@
 //! A single audio element backs all three views. Every start takes a lease on
 //! the selected source. Pausing and changing source invalidate pending starts.
-use crate::{dom::*, icons, library, lyrics, native, radio, reader, router};
+use crate::{dom::*, downloads, icons, library, lyrics, native, radio, reader, router};
 use futures::future::{Either, select};
 use gloo_timers::{callback::Timeout, future::TimeoutFuture};
-use std::cell::RefCell;
+use std::{cell::RefCell, rc::Rc};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{Element, HtmlAudioElement, HtmlInputElement, HtmlSelectElement, KeyboardEvent};
@@ -35,6 +35,7 @@ struct Source {
     subtitle: String,
     cover: String,
     src: String,
+    download: Option<Rc<downloads::Song>>,
 }
 #[derive(Default)]
 struct Transport {
@@ -51,6 +52,9 @@ pub fn audio() -> HtmlAudioElement {
 }
 pub fn owner() -> Owner {
     PLAYER.with_borrow(|p| p.source.owner)
+}
+pub fn has_source(who: Owner, src: &str) -> bool {
+    PLAYER.with_borrow(|p| p.source.owner == who && p.source.src == src)
 }
 pub fn has_cover(url: &str) -> bool {
     PLAYER.with_borrow(|p| p.source.cover == url)
@@ -112,6 +116,63 @@ fn release(next: Owner) {
         radio::released();
     }
 }
+
+fn local_song(who: Owner, src: &str) -> Option<Rc<downloads::Song>> {
+    match who {
+        Owner::Radio => downloads::get(&radio::current_id()),
+        Owner::Library => downloads::get(&library::preview_id()),
+        _ => None,
+    }
+    .filter(|song| media(&song.track) == src)
+}
+
+fn download_removed() -> bool {
+    PLAYER.with_borrow(|p| {
+        p.source
+            .download
+            .as_ref()
+            .is_some_and(|song| downloads::matching(&song.track).is_none())
+    })
+}
+
+pub fn set_loop(enabled: bool) {
+    audio().set_loop(enabled && !download_removed());
+}
+
+// A stream and its verified local copy share the same timeline.
+fn switch_copy(audio: &HtmlAudioElement, src: &str) {
+    let position = if audio.ended() {
+        0.
+    } else {
+        audio.current_time()
+    };
+    audio.set_src(src);
+    audio.load();
+    audio.set_current_time(position);
+}
+
+// Let an active copy finish, but don't keep a removed file for replay.
+pub fn release_removed_download() {
+    if !download_removed() {
+        return;
+    }
+    let audio = audio();
+    audio.set_loop(false);
+    // A pending Android start is still paused. Canceling it won't emit a pause event.
+    if !audio.paused() {
+        return;
+    }
+    if owner() == Owner::Radio {
+        let src = PLAYER.with_borrow_mut(|p| {
+            p.source.download = None;
+            p.source.src.clone()
+        });
+        switch_copy(&audio, &src);
+    } else {
+        stop();
+    }
+}
+
 fn claim(
     who: Owner,
     src: &str,
@@ -122,10 +183,7 @@ fn claim(
     resume: bool,
 ) -> bool {
     let audio = audio();
-    let changed = owner() != who
-        || !audio.src().ends_with(src)
-        || audio.error().is_some()
-        || audio.network_state() == 3;
+    let changed = !has_source(who, src) || audio.error().is_some() || audio.network_state() == 3;
     if !changed {
         // Seeking within an already playing segment must retain audio focus and
         // the current host preparation, including any in-flight play request.
@@ -133,6 +191,9 @@ fn claim(
         return false;
     }
     release(who);
+    // Compare the canonical URL above so station updates never restart a
+    // local copy, or interrupt a stream when its download finishes.
+    let download = local_song(who, src);
     PLAYER.with_borrow_mut(|p| {
         p.operation += 1;
         p.audible = false;
@@ -143,11 +204,12 @@ fn claim(
             subtitle: subtitle.into(),
             cover: cover.into(),
             src: src.into(),
+            download: download.clone(),
         };
     });
     let _ = audio.pause();
     audio.set_loop(false);
-    audio.set_src(src);
+    audio.set_src(download.as_ref().map_or(src, |s| s.audio.as_str()));
     audio.load();
     audio.set_playback_rate(if who == Owner::Reader {
         reader::speed()
@@ -184,8 +246,23 @@ pub async fn play() -> bool {
     if owner() == Owner::Idle {
         return false;
     }
-    if !audio().paused() && PLAYER.with_borrow(|p| p.audible) {
+    let audio = audio();
+    if !audio.paused() && PLAYER.with_borrow(|p| p.audible) {
         return true;
+    }
+    // A download may have finished while streaming this same song. Switch
+    // on resume so a later loss of connectivity can't strand the player.
+    if audio.paused()
+        && let Some(song) = PLAYER.with_borrow(|p| {
+            let source = &p.source;
+            if source.download.is_some() {
+                return None;
+            }
+            local_song(source.owner, &source.src)
+        })
+    {
+        switch_copy(&audio, &song.audio);
+        PLAYER.with_borrow_mut(|p| p.source.download = Some(song));
     }
     let (operation, title) = PLAYER.with_borrow_mut(|p| {
         p.operation += 1;
@@ -194,7 +271,6 @@ pub async fn play() -> bool {
         (p.operation, p.source.title.clone())
     });
     let current = || PLAYER.with_borrow(|p| p.operation == operation);
-    let audio = audio();
     if audio.error().is_some() || audio.network_state() == 3 {
         audio.load();
     }
@@ -532,6 +608,16 @@ fn paint() {
     } else {
         current_key()
     };
+    let catalog_track = if reader {
+        None
+    } else {
+        radio::track(&key).filter(|track| media(track) == source.src)
+    };
+    let song = catalog_track
+        .as_ref()
+        .or_else(|| source.download.as_ref().map(|s| &s.track));
+    let downloadable =
+        catalog_track.is_some() || song.is_some_and(|t| downloads::matching(t).is_some());
     let (kind, context, href, go) = match source.owner {
         Owner::Radio => ("Radio", radio::label(), radio::href(), "Open Radio"),
         Owner::Reader => (
@@ -542,7 +628,7 @@ fn paint() {
         ),
         _ => (
             "Preview",
-            radio::track(&key).as_ref().map(group).unwrap_or_default(),
+            song.map(group).unwrap_or_default(),
             "/library".to_string(),
             "Open Library",
         ),
@@ -588,7 +674,7 @@ fn paint() {
     paint_artwork(&art, &key, &source.cover, reader.then_some(&source.title));
     let seekable = !radio || radio::seekable();
     let shared = radio && radio::control() && radio::connected();
-    let live = !radio && radio::live();
+    let live = !radio && radio::live() && radio::connected();
     let message = if radio {
         id("playPauseLabel").text_content().unwrap_or_default()
     } else if audio().paused() {
@@ -628,13 +714,15 @@ fn paint() {
             ("forward", seekable),
             ("skip", shared),
             ("live", live),
-            ("download", !reader && (!radio || surface == &sheet)),
+            ("download", downloadable && (!radio || surface == &sheet)),
         ] {
             let node = inner(surface, &format!("[data-player={action}]"));
             toggle(&node, "hidden", !shown);
-            if action == "download" && shown {
-                attribute(&node, "href", &source.src);
-                attribute(&node, "download", &format!("{}.mp3", source.title));
+            if action == "download"
+                && shown
+                && let Some(track) = song
+            {
+                downloads::bind(&node, track);
             }
             if action == "skip" || action == "live" {
                 label(
@@ -705,7 +793,7 @@ fn paint() {
                 "Resume for everyone"
             },
         );
-        if !reader && let Some(track) = radio::track(&key) {
+        if let Some(track) = song {
             for kind in ["like", "dislike"] {
                 let button = inner(&sheet, &format!("[data-reaction={kind}]"));
                 attribute(
@@ -718,6 +806,13 @@ fn paint() {
                     &number(&track[format!("{kind}_count")]).to_string(),
                 );
             }
+        }
+        for button in all("#playerSheet [data-reaction], #playerSheet [data-player=add]") {
+            toggle(
+                &button,
+                "disabled",
+                catalog_track.is_none() || !radio::connected(),
+            );
         }
     }
     height();
@@ -909,6 +1004,9 @@ pub fn init() {
                     notify("Couldn’t play this audio. Try again.")
                 }
                 _ => {}
+            }
+            if (name == "pause" && !self::audio().ended()) || name == "ended" {
+                release_removed_download();
             }
             report();
         });

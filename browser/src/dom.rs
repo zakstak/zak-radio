@@ -221,6 +221,12 @@ pub fn cover(track: &Value) -> String {
     if track["has_cover"] != true {
         return String::new();
     }
+    if let Some(saved) = crate::downloads::matching(track)
+        && saved.track["cover_sha256"] == track["cover_sha256"]
+        && let Some(url) = &saved.cover
+    {
+        return url.clone();
+    }
     format!(
         "/media/{}/cover?v={}",
         encode(string(&track["id"])),
@@ -395,6 +401,23 @@ fn filter_strip(button: Element) {
 }
 
 pub fn init() {
+    // The offline status can change the space available to every sticky panel.
+    if let Some(rail) = query(".app-rail") {
+        let header = rail.clone();
+        let resize = Closure::<dyn FnMut()>::new(move || {
+            style(
+                &id("main"),
+                "--app-rail-height",
+                &format!("{}px", header.get_bounding_client_rect().height()),
+            );
+        });
+        if let Ok(observer) = web_sys::ResizeObserver::new(resize.as_ref().unchecked_ref()) {
+            let options = web_sys::ResizeObserverOptions::new();
+            options.set_box(web_sys::ResizeObserverBoxOptions::BorderBox);
+            observer.observe_with_options(&rail, &options);
+            resize.forget();
+        }
+    }
     for button in all(".filter-step") {
         filter_strip(button);
     }

@@ -54,7 +54,7 @@ impl Editor {
 fn list_name(members: &[String]) -> String {
     members
         .first()
-        .and_then(|t| lookup(t))
+        .and_then(|t| radio::track(t))
         .map(|t| title(&t))
         .filter(|title| title != "Untitled")
         .map(|title| format!("{title} and more").chars().take(80).collect())
@@ -217,7 +217,7 @@ pub fn edit_station(station_id: &str) {
 
 pub(super) fn filter(save_shown: bool) {
     let (query, filter, mut shown) = LIBRARY.with_borrow(|lib| {
-        if !active() {
+        if !active() || lib.browsing_downloads() {
             return (String::new(), "all".into(), Vec::new());
         }
         let search = lib.page.query.trim();
@@ -385,7 +385,7 @@ fn song(
     if let Some(entry) = entry {
         let art = art(&entry.track, "editor-song-art");
         let preview = button("", "editor-song-preview", "preview");
-        put(&preview, "data-preview-track", track_id);
+        put(&preview, "data-preview-track", &media(&entry.track));
         put(&preview, "data-title", title);
         append(&art, &preview);
         append(&row, &art);
@@ -539,11 +539,13 @@ fn song_click(e: Event) {
         .map(|n| prop(&n, "data-track-id"))
         .unwrap_or_default();
     if action == "preview" {
-        preview(&key);
+        if let Some(track) = radio::track(&key) {
+            select_preview(track, true);
+        }
         return;
     }
     if action == "details" {
-        if let Some(track) = lookup(&key) {
+        if let Some(track) = radio::track(&key) {
             let can_add = EDITOR.with_borrow(|state| {
                 matches!(state, Some(Editor { source: Source::List { members, .. }, saving: false, .. }) if !members.contains(&key))
             });
@@ -598,7 +600,7 @@ fn song_click(e: Event) {
             }
         }
         "remove" | "add" => {
-            let title = lookup(&key)
+            let title = radio::track(&key)
                 .as_ref()
                 .map(title)
                 .unwrap_or_else(|| "this song".into());

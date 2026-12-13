@@ -367,7 +367,7 @@ pub async fn handle(
         .or_insert(HeaderValue::from_static("no-store"));
     h.entry("content-security-policy")
         .or_insert(HeaderValue::from_static(concat!(
-            "default-src 'self'; img-src 'self' data:; media-src 'self'; ",
+            "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; ",
             "connect-src 'self' https://services.home.zakstak.com; ",
             "script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; ",
             "object-src 'none'; base-uri 'none'; frame-ancestors 'none'"

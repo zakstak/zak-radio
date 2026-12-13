@@ -623,6 +623,14 @@ pub fn sync() {
     let Some(track) = current() else { return };
     let owner = player::owner();
     let intent = read(|r| r.intent);
+    // Let the local index settle before preloading audio on startup.
+    // An explicit Play can still start immediately if storage is slow.
+    if owner == Owner::Idle
+        && intent == Intent::Silent
+        && crate::downloads::storage() == crate::downloads::Storage::Loading
+    {
+        return;
+    }
     if intent == Intent::Stopped
         || !matches!(owner, Owner::Radio | Owner::Idle) && intent != Intent::Listening
     {
@@ -630,7 +638,7 @@ pub fn sync() {
     }
     let audio = player::audio();
     let src = media(&track);
-    let changed = owner != Owner::Radio || !audio.src().ends_with(&src);
+    let changed = !player::has_source(Owner::Radio, &src);
     let s = station();
     let estimated = (number(&s["position"])
         + if live() {
@@ -651,7 +659,7 @@ pub fn sync() {
     } else if (audio.current_time() - estimated).abs() > 1.25 {
         audio.set_current_time(estimated);
     }
-    audio.set_loop(s["repeat_one"] == true || hearing() && !connected());
+    player::set_loop(s["repeat_one"] == true || hearing() && !connected());
     if !hearing() {
         if !audio.paused() || player::starting() {
             player::pause();
@@ -756,13 +764,18 @@ pub fn init() {
         notify("That station link isn’t valid. Playing All songs.");
     }
     spawn_local(reload());
-    for event in ["online", "pageshow"] {
-        on(&window(), event, |_| spawn_local(poll()));
-    }
+    on(&window(), "online", |_| {
+        if catalog_failed() || stations_failed() {
+            spawn_local(reload());
+        } else {
+            spawn_local(poll());
+        }
+    });
+    on(&window(), "pageshow", |_| spawn_local(poll()));
     on(&document(), "visibilitychange", |_| spawn_local(poll()));
     on(&window(), "offline", |_| {
         if hearing() {
-            player::audio().set_loop(true);
+            player::set_loop(true);
         }
         render();
     });

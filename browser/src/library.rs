@@ -14,7 +14,7 @@ use crate::dom::{
     show, string as s, style, text, time, title, toggle as flag, window,
 };
 use crate::player::Owner;
-use crate::{api, player, radio, router};
+use crate::{api, downloads, player, radio, router};
 use gloo_timers::callback::Timeout;
 use radio_shared::{mp3, search};
 use search::{Match, Query, SearchEntry};
@@ -33,12 +33,13 @@ const SORT_KEY: &str = "zak-library-sort";
 const VIEW_KEY: &str = "zak-library-view";
 const COMPACT: &str = "(max-width: 640px), (max-height: 500px)";
 const SORTS: [&str; 6] = ["match", "newest", "archive", "title", "duration", "played"];
-const FILTERS: [&str; 5] = ["all", "liked", "mine", "covers", "recent"];
+const FILTERS: [&str; 6] = ["all", "downloaded", "liked", "mine", "covers", "recent"];
 
 fn label(filter: &str) -> &'static str {
     match filter {
         "liked" => "Liked by listeners",
         "mine" => "Your likes",
+        "downloaded" => "Downloaded",
         "covers" => "Songs with original cover art",
         "recent" => "Recently added",
         _ => "Every song",
@@ -211,6 +212,8 @@ impl Browse {
             artist: param("artist").chars().take(160).collect(),
             filter: if FILTERS.contains(&filter.as_str()) {
                 filter
+            } else if !window().navigator().on_line() {
+                "downloaded".into()
             } else {
                 "all".into()
             },
@@ -389,6 +392,7 @@ struct Library {
     generation: Option<u64>,
     revision: String,
     entries: Vec<Entry>,
+    downloaded: Vec<Entry>,
     indices: HashMap<String, usize>,
     page: Browse,
     results: Results,
@@ -444,9 +448,22 @@ impl Library {
     fn track(&self, id: &str) -> Option<&Entry> {
         self.entries.get(*self.indices.get(id)?)
     }
+    // Keep private copies separate from the server index used by station
+    // editors. Downloads remain playable even if the catalog changes.
+    fn browsing_downloads(&self) -> bool {
+        self.page.filter == "downloaded" || self.entries.is_empty()
+    }
+    fn songs(&self) -> &[Entry] {
+        if self.browsing_downloads() {
+            &self.downloaded
+        } else {
+            &self.entries
+        }
+    }
     fn search(&mut self) {
-        self.results = Results::find(&self.entries, &self.page);
-        self.results.sort(&self.entries, &self.page.sort);
+        let mut results = Results::find(self.songs(), &self.page);
+        results.sort(self.songs(), &self.page.sort);
+        self.results = results;
     }
 }
 
@@ -455,7 +472,50 @@ thread_local! {
 }
 
 fn lookup(track_id: &str) -> Option<Value> {
-    radio::track(track_id)
+    if LIBRARY.with_borrow(|lib| lib.page.filter == "downloaded")
+        && let Some(saved) = downloads::get(track_id)
+    {
+        return Some(saved.track.clone());
+    }
+    radio::track(track_id).or_else(|| downloads::get(track_id).map(|s| s.track.clone()))
+}
+
+pub fn load_downloads(tracks: Vec<Value>) {
+    LIBRARY.with_borrow_mut(|lib| {
+        lib.downloaded = tracks.into_iter().map(Entry::new).collect();
+    });
+    downloads_changed();
+}
+
+pub fn download_changed(key: &str) {
+    // An open Save MP3 link may point at a revoked blob.
+    if first(&id("libraryTrackMenu"), "[data-download]")
+        .is_some_and(|item| prop(&item, "data-download") == key)
+    {
+        cards::close_menu(true);
+    }
+    // Keep the same order as the initial load and index only the new song.
+    LIBRARY.with_borrow_mut(|lib| {
+        let songs = &mut lib.downloaded;
+        let index = songs.partition_point(|entry| entry.id() < key);
+        if songs.get(index).is_some_and(|entry| entry.id() == key) {
+            songs.remove(index);
+        }
+        if let Some(song) = downloads::get(key) {
+            songs.insert(index, Entry::new(song.track.clone()));
+        }
+    });
+    downloads_changed();
+}
+
+fn downloads_changed() {
+    let _ = id("libraryShelves").remove_attribute("data-key");
+    if active() {
+        render();
+    } else if player::owner() == Owner::Library {
+        LIBRARY.with_borrow_mut(Library::search);
+        player::refresh_controls();
+    }
 }
 
 pub fn preview_id() -> String {
@@ -463,14 +523,14 @@ pub fn preview_id() -> String {
 }
 
 fn preview(track_id: &str) {
-    select_preview(track_id, true);
+    if let Some(track) = lookup(track_id) {
+        select_preview(track, true);
+    }
 }
 
-fn select_preview(track_id: &str, play: bool) {
-    let Some(track) = lookup(track_id) else {
-        return;
-    };
-    if player::owner() == Owner::Library && preview_id() == track_id {
+fn select_preview(track: Value, play: bool) {
+    let track_id = s(&track["id"]);
+    if player::has_source(Owner::Library, &media(&track)) {
         if player::audio().paused() {
             spawn_local(async {
                 player::play().await;
@@ -480,8 +540,8 @@ fn select_preview(track_id: &str, play: bool) {
         }
         return;
     }
-    if !radio::connected() {
-        notify("Previews return when Zak Radio reconnects.");
+    if !radio::connected() && downloads::matching(&track).is_none() {
+        notify("Only downloaded songs can play offline.");
         return;
     }
     let owner = player::owner();
@@ -522,7 +582,7 @@ fn select_preview(track_id: &str, play: bool) {
 pub fn ended() {
     // A private preview should never start a station another listener paused.
     let resume = LIBRARY.with_borrow_mut(|lib| std::mem::take(&mut lib.interrupted));
-    if resume && radio::live() {
+    if resume && radio::live() && radio::connected() {
         radio::listen();
         notify("Preview ended. Radio is playing again.");
     }
@@ -530,7 +590,7 @@ pub fn ended() {
 }
 
 pub fn can_step() -> bool {
-    radio::connected() && adjacent(1).is_some()
+    adjacent(1).is_some()
 }
 
 fn adjacent(delta: i32) -> Option<String> {
@@ -539,17 +599,24 @@ fn adjacent(delta: i32) -> Option<String> {
         if hits.len() < 2 {
             return None;
         }
-        let at = hits
-            .iter()
-            .position(|&(i, _)| lib.entries[i].id() == lib.current)?;
-        let index = (at as i32 + delta).rem_euclid(hits.len() as i32) as usize;
-        Some(lib.entries[hits[index].0].id().to_string())
+        let songs = lib.songs();
+        let at = hits.iter().position(|&(i, _)| {
+            songs[i].id() == lib.current
+                && player::has_source(Owner::Library, &media(&songs[i].track))
+        })?;
+        let connected = radio::connected();
+        (1..hits.len() as i32).find_map(|step| {
+            let index = (at as i32 + step * delta).rem_euclid(hits.len() as i32) as usize;
+            let entry = &songs[hits[index].0];
+            (connected || downloads::matching(&entry.track).is_some())
+                .then(|| entry.id().to_owned())
+        })
     })
 }
 
 pub fn step(delta: i32) {
-    if let Some(next) = adjacent(delta) {
-        select_preview(&next, !player::audio().paused());
+    if let Some(next) = adjacent(delta).and_then(|key| lookup(&key)) {
+        select_preview(next, !player::audio().paused());
     }
 }
 
@@ -617,7 +684,7 @@ fn show_track(track_id: &str) {
             .results
             .hits
             .iter()
-            .position(|(i, _)| lib.entries[*i].id() == track_id)
+            .position(|(i, _)| lib.songs()[*i].id() == track_id)
             && i >= lib.limit
         {
             lib.limit = (i / PAGE + 1) * PAGE;
