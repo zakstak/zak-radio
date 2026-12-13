@@ -1239,11 +1239,6 @@ fn layout() {
     if !active() {
         return;
     }
-    style(
-        &id("libraryView"),
-        "--library-sticky-top",
-        &format!("{}px", pinned()),
-    );
     stick();
     shelf_edges();
     let titles = all(&id("libraryTracks"), ".track-card-title:not(.is-expanded)");
@@ -1301,14 +1296,6 @@ pub(super) fn init() {
     on(&document(), "keydown", keydown);
     on(&window(), "zak-before-route", |_| close_menu(false));
     on(&window(), "scroll", |_| stick());
-    // Keep the search controls below the header when offline setup changes its height.
-    let resize = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(layout);
-    if let Some(rail) = query(".app-rail")
-        && let Ok(observer) = web_sys::ResizeObserver::new(resize.as_ref().unchecked_ref())
-    {
-        observer.observe(&rail);
-        resize.forget();
-    }
     let mut width = window().inner_width().ok();
     on(&window(), "resize", move |_| {
         let new_width = window().inner_width().ok();

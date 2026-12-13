@@ -528,6 +528,14 @@ test("A stalled shell install leaves songs usable and a failed install retries o
   const undo = await page.getByRole("button", { name: "Undo" }).boundingBox();
   assert.ok(warning.y >= 0 && warning.y + warning.height <= undo.y);
   assert.ok(undo.y + undo.height <= page.viewportSize().height);
+  await page.setViewportSize({ width: 1200, height: 600 });
+  await page.evaluate(() => window.scrollTo(0, 300));
+  const header = await page.locator(".app-rail").boundingBox();
+  const lyrics = await page.locator(".radio-side").boundingBox();
+  assert.ok(lyrics.y >= header.y + header.height);
+  assert.ok(lyrics.y + lyrics.height <= page.viewportSize().height);
+  await page.locator("#lyricsOpen").click();
+  await page.locator("#lyricsSheetClose").click();
   await page.locator('.primary-nav [data-route="/library"]').click();
   await page.locator('[data-library-filter="downloaded"]').click();
   await page.locator("#libraryTracks [data-downloaded]").waitFor();

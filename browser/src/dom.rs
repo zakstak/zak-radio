@@ -401,6 +401,21 @@ fn filter_strip(button: Element) {
 }
 
 pub fn init() {
+    // The offline status can change the space available to every sticky panel.
+    if let Some(rail) = query(".app-rail") {
+        let header = rail.clone();
+        let resize = Closure::<dyn FnMut()>::new(move || {
+            style(
+                &id("main"),
+                "--app-rail-height",
+                &format!("{}px", header.get_bounding_client_rect().height()),
+            );
+        });
+        if let Ok(observer) = web_sys::ResizeObserver::new(resize.as_ref().unchecked_ref()) {
+            observer.observe(&rail);
+            resize.forget();
+        }
+    }
     for button in all(".filter-step") {
         filter_strip(button);
     }

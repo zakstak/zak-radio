@@ -730,6 +730,7 @@ html
     @apply fixed top-2 left-2 z-[100] -translate-y-24 bg-radio-fg px-4 py-3 font-semibold text-radio-bg no-underline transition-transform focus:translate-y-0;
   }
   .app-shell {
+    --app-rail-height: calc(56px + var(--safe-top));
     @apply min-h-[calc(100dvh-56px)];
   }
   .brand {
@@ -2737,10 +2738,6 @@ html:root[data-zs-theme="radio"] {
     .radio-side {
       @apply sticky grid min-w-0 gap-4 self-start;
       grid-area: side;
-      top: calc(56px + var(--safe-top) + 24px);
-      max-height: calc(
-        100dvh - 56px - var(--safe-top) - 48px - var(--bottom-chrome)
-      );
       grid-template-rows: minmax(0, 1fr);
     }
     .radio-side > .prompt-panel {
@@ -2968,7 +2965,7 @@ html:root[data-zs-theme="radio"] {
 }
 
 @layer components {
-  @media (min-width: 768px) and (min-height: 501px) {
+  @media (min-width: 1024px), (min-width: 768px) and (min-height: 501px) {
     .radio-stage {
       grid-template-rows: auto 1fr;
     }
@@ -2983,8 +2980,10 @@ html:root[data-zs-theme="radio"] {
       grid-area: side;
       align-self: start;
       position: sticky;
-      top: 80px;
-      max-height: calc(100dvh - 104px - var(--bottom-chrome));
+      top: calc(var(--app-rail-height) + 24px);
+      max-height: calc(
+        100dvh - var(--app-rail-height) - 48px - var(--bottom-chrome)
+      );
       min-height: 0;
       grid-template-rows: minmax(0, 1fr);
     }
@@ -4324,7 +4323,7 @@ html:root[data-zs-theme="radio"] {
 
 @layer components {
   .library-page {
-    --library-sticky-top: 0px;
+    --library-sticky-top: var(--app-rail-height);
     @apply mx-auto w-full max-w-[1440px] px-4 pt-5 pb-12 sm:px-8 sm:pt-7 lg:px-14;
     display: flex;
     flex-direction: column;
@@ -6927,8 +6926,10 @@ html:root[data-zs-theme="radio"] {
     }
     .reader-item.has-toc .reader-toc {
       @apply sticky self-start overflow-y-auto border-0 bg-transparent;
-      top: 72px;
-      max-height: calc(100dvh - 96px - var(--bottom-chrome));
+      top: calc(var(--app-rail-height) + 16px);
+      max-height: calc(
+        100dvh - var(--app-rail-height) - 40px - var(--bottom-chrome)
+      );
     }
     .reader-item.has-toc .reader-toc > summary {
       @apply min-h-11 px-3 font-mono text-xs font-medium tracking-[.06em] text-radio-muted uppercase;
@@ -7075,7 +7076,7 @@ html:root[data-zs-theme="radio"] {
   @media (min-width: 1280px) and (min-height: 501px) {
     .reader-listening {
       position: sticky;
-      top: 80px;
+      top: calc(var(--app-rail-height) + 24px);
       align-self: start;
     }
     .reader-listening p {
