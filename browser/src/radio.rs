@@ -3,7 +3,7 @@
 mod stream;
 mod view;
 use crate::player::Owner;
-pub(crate) use view::fallback;
+pub(crate) use view::{fallback, song_details};
 
 use crate::{api, dom::*, library, lyrics, player, router};
 use futures::lock::Mutex;

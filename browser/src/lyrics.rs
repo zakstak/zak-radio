@@ -80,8 +80,7 @@ fn sections(raw: &str) {
     }
     flush(&mut lines);
 }
-fn description(raw: &str, title: &str) {
-    let details = id("promptMetaList");
+pub(crate) fn describe(raw: &str, title: &str, details: &Element) -> String {
     details.set_text_content(None);
     let mut description = vec![];
     for line in raw.lines() {
@@ -106,12 +105,16 @@ fn description(raw: &str, title: &str) {
             let row = el("div", "", "");
             append(&row, &el("dt", "", key));
             append(&row, &el("dd", "", value));
-            append(&details, &row);
+            append(details, &row);
         } else {
             description.push(line);
         }
     }
-    let raw = description.join("\n");
+    description.join("\n")
+}
+fn description(raw: &str, title: &str) {
+    let details = id("promptMetaList");
+    let raw = describe(raw, title, &details);
     text(
         "prompt",
         if raw.trim().is_empty() {

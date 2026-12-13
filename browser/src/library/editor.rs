@@ -127,6 +127,8 @@ fn open(source: Source, station: Option<&Value>, query: &str, mode: &str) {
         opener: document().active_element(),
     };
     editor_mode(matches!(&editor.source, Source::List { .. }));
+    show("stationEditorKind", editing);
+    select_view(matches!(&editor.source, Source::List { members, .. } if !members.is_empty()));
     if editing {
         text("stationEditorTitle", &format!("Edit “{name}”"));
     }
@@ -166,7 +168,7 @@ fn open(source: Source, station: Option<&Value>, query: &str, mode: &str) {
     render();
     router::open(DIALOG);
     id(DIALOG).set_scroll_top(0);
-    if editing && matches("(pointer: coarse)") {
+    if matches("(pointer: coarse)") {
         focus(&id("stationEditorTitle"));
     } else {
         focus(&id(NAME));
@@ -321,13 +323,10 @@ fn filter_preview(lib: &Library, query: &str, shown: &[String], note: &str) {
     clear(&preview);
     for (i, _) in results.hits.into_iter().take(4) {
         let entry = &lib.entries[i];
-        let item = el("li", "editor-preview-song", "");
-        append(&item, &el("span", "editor-preview-title", &entry.title));
         append(
-            &item,
-            &el("span", "editor-preview-artist", &byline(&entry.track)),
+            &preview,
+            &song(entry.id(), Some(entry), SongAction::FilterMatch, None),
         );
-        append(&preview, &item);
     }
     if n > 4 {
         append(
@@ -359,112 +358,143 @@ fn filter_preview(lib: &Library, query: &str, shown: &[String], note: &str) {
     );
 }
 
-fn song(track_id: &str, entry: Option<&Entry>, action: &str, excerpt: Option<&Results>) -> Element {
-    let is_member = action == "Remove";
-    let item = el(
-        "li",
-        if is_member {
-            "editor-member"
-        } else {
-            "editor-result"
-        },
-        "",
-    );
+enum SongAction {
+    Add,
+    Remove,
+    FilterMatch,
+}
+
+fn song(
+    track_id: &str,
+    entry: Option<&Entry>,
+    action: SongAction,
+    excerpt: Option<&Results>,
+) -> Element {
+    let item = el("li", "", "");
     put(&item, "data-track-id", track_id);
     let row = el("div", "editor-song", "");
     let title = entry.map_or("Song no longer in the library", |e| e.title.as_str());
-    let copy = el("div", "editor-song-copy", "");
-    append(&copy, &el("strong", "", title));
     if let Some(entry) = entry {
-        append(&row, &art(&entry.track, "editor-song-art"));
+        let art = art(&entry.track, "editor-song-art");
+        let preview = button("", "editor-song-preview", "preview");
+        put(&preview, "data-preview-track", track_id);
+        put(&preview, "data-title", title);
+        append(&art, &preview);
+        append(&row, &art);
+
+        let copy = button("", "editor-song-copy", "details");
+        put(&copy, "aria-haspopup", "dialog");
+        append(&copy, &el("strong", "", title));
         let meta = format!(
             "{} · {}",
             byline(&entry.track),
             time(number(&entry.track["duration"]))
         );
         append(&copy, &el("span", "tabular", &meta));
-        if let Some(results) = excerpt {
-            cards::editor_excerpt(&copy, entry, results);
-        }
+        append(&copy, &el("span", "editor-details-link", "Song details"));
+        append(&row, &copy);
+    } else {
+        append(&row, &el("span", "editor-missing", title));
     }
-    append(&row, &copy);
-    if entry.is_some() {
-        let preview = button("", "button editor-song-preview", "preview");
-        preview.set_inner_html(cards::PLAY);
-        put(&preview, "data-preview-track", track_id);
-        put(&preview, "data-title", title);
-        append(&row, &preview);
+    let change = match action {
+        SongAction::Add => Some(("Add", "button", "add")),
+        SongAction::Remove => Some(("Remove", "button-quiet", "remove")),
+        SongAction::FilterMatch => None,
+    };
+    if let Some((label, style, action)) = change {
+        let control = button(label, style, action);
+        put(&control, "aria-label", &format!("{label} {title}"));
+        append(&row, &control);
     }
-    let control = button(
-        action,
-        if is_member { "button-quiet" } else { "button" },
-        if is_member { "remove" } else { "add" },
-    );
-    put(&control, "aria-label", &format!("{action} {title}"));
-    if action == "Added" {
-        put(&control, "aria-disabled", "true");
-        class(&control, "is-added", true);
-    }
-    append(&row, &control);
     append(&item, &row);
+    if let (Some(entry), Some(results)) = (entry, excerpt) {
+        cards::editor_excerpt(&item, entry, results);
+    }
     item
 }
 
-fn list_preview(lib: &Library, members: &[String], limit: usize, include_members: bool) {
-    if include_members {
-        let list = id("stationEditorMembers");
-        clear(&list);
-        text("stationEditorSongCount", &format!("({})", members.len()));
+fn select_view(selected: bool) {
+    attr(
+        "stationEditorBrowse",
+        "aria-pressed",
+        &(!selected).to_string(),
+    );
+    attr(
+        "stationEditorSelected",
+        "aria-pressed",
+        &selected.to_string(),
+    );
+    show("stationEditorCatalog", !selected);
+    show("stationEditorMembers", selected);
+}
+
+fn list_preview(lib: &Library, members: &[String], limit: usize) {
+    text("stationEditorSongCount", &format!("({})", members.len()));
+    let selected = id("stationEditorMembers");
+    let list = id("stationEditorResults");
+    clear(&list);
+    clear(&selected);
+    if !selected.has_attribute("hidden") {
         if members.is_empty() {
             append(
-                &list,
+                &selected,
                 &el(
                     "li",
                     "editor-empty",
-                    "No songs yet. Search above to add some.",
+                    "No songs selected. Choose Browse songs to add one.",
                 ),
             );
         }
         for key in members {
-            append(&list, &song(key, lib.track(key), "Remove", None));
+            append(
+                &selected,
+                &song(key, lib.track(key), SongAction::Remove, None),
+            );
         }
+        return;
     }
-    let list = id("stationEditorResults");
-    clear(&list);
     let raw = input(SEARCH).value();
     let p = Browse {
         query: raw.clone(),
         ..Default::default()
     };
     let mut results = Results::find(&lib.entries, &p);
-    show("stationEditorResults", !results.query.terms.is_empty());
-    if results.query.terms.is_empty() {
-        return;
-    }
     results.sort(&lib.entries, "match");
     let n = results.hits.len();
     if n == 0 {
-        append(
-            &list,
-            &el("li", "editor-empty", &format!("No songs match “{raw}”.")),
-        );
+        let message = if lib.entries.is_empty() {
+            if radio::catalog_failed() {
+                "Couldn’t load the library.".into()
+            } else {
+                "Loading songs…".into()
+            }
+        } else {
+            format!("No songs match “{raw}”.")
+        };
+        append(&list, &el("li", "editor-empty", &message));
         return;
     }
-    let label = format!("{} · showing {}", plural(n, "matching song"), limit.min(n));
+    let mut label = if n > limit {
+        format!("Showing {limit} of {}", results.count())
+    } else {
+        results.count()
+    };
+    if members.is_empty() {
+        label.push_str(" · Add at least one song");
+    }
     append(&list, &el("li", "editor-results-count field-hint", &label));
     for &(i, hit) in results.hits.iter().take(limit) {
         let entry = &lib.entries[i];
-        let action = if members.iter().any(|key| key == entry.id()) {
-            "Added"
-        } else {
-            "Add"
-        };
         append(
             &list,
             &song(
                 entry.id(),
                 Some(entry),
-                action,
+                if members.iter().any(|key| key == entry.id()) {
+                    SongAction::Remove
+                } else {
+                    SongAction::Add
+                },
                 (hit.fields & 48 != 0).then_some(&results),
             ),
         );
@@ -483,23 +513,20 @@ fn list_preview(lib: &Library, members: &[String], limit: usize, include_members
     }
 }
 
-fn paint(include_members: bool) {
+pub(super) fn render() {
     EDITOR.with_borrow(|e| {
         let Some(editor) = e else {
             return;
         };
         LIBRARY.with_borrow(|lib| match &editor.source {
             Source::Filter { shown, query, note } => filter_preview(lib, query, shown, note),
-            Source::List { members, limit } => list_preview(lib, members, *limit, include_members),
+            Source::List { members, limit } => list_preview(lib, members, *limit),
         });
     });
     cards::sync_playback();
 }
-pub(super) fn render() {
-    paint(true);
-}
 
-fn list_click(e: Event) {
+fn song_click(e: Event) {
     let Some(control) = target(&e, "[data-lib]") else {
         return;
     };
@@ -511,9 +538,19 @@ fn list_click(e: Event) {
         preview(&key);
         return;
     }
-    if prop(&control, "aria-disabled") == "true" {
+    if action == "details" {
+        if let Some(track) = lookup(&key) {
+            let can_add = EDITOR.with_borrow(|state| {
+                matches!(state, Some(Editor { source: Source::List { members, .. }, saving: false, .. }) if !members.contains(&key))
+            });
+            radio::song_details(&track, can_add);
+        }
         return;
     }
+    if control.id() == "stationEditorAddSong" {
+        router::close("queueDetails");
+    }
+    let in_selection = target(&e, "#stationEditorMembers").is_some();
     let changed = EDITOR.with_borrow_mut(|state| {
         let Some(Editor {
             source: Source::List { members, limit },
@@ -547,10 +584,12 @@ fn list_click(e: Event) {
     let Some(focus_index) = changed else { return };
     render();
     show(ERROR, false);
+    let _ = id(SEARCH).remove_attribute("aria-invalid");
     match action.as_str() {
         "more" => {
-            if let Some(node) = all(&id("stationEditorResults"), ".editor-result").get(focus_index)
+            if let Some(node) = all(&id("stationEditorResults"), "[data-track-id]").get(focus_index)
             {
+                node.scroll_into_view_with_bool(true);
                 focus_first(node, "button");
             }
         }
@@ -565,16 +604,16 @@ fn list_click(e: Event) {
                 "Added"
             };
             text("stationEditorStatus", &format!("{verb} “{title}”."));
-            if action == "remove" {
+            if in_selection {
                 focus(
                     all(&id("stationEditorMembers"), "[data-lib=remove]")
                         .get(focus_index)
-                        .unwrap_or(&id(SEARCH)),
+                        .unwrap_or(&id("stationEditorBrowse")),
                 );
             } else {
                 focus_first(
                     &id("stationEditorResults"),
-                    &format!(r#"[data-track-id="{key}"] [data-lib=add]"#),
+                    &format!(r#"[data-track-id="{key}"] :is([data-lib=add],[data-lib=remove])"#),
                 );
             }
         }
@@ -590,6 +629,7 @@ fn fail(message: &str, field: &str) {
         focus_first(&id(ERROR), "button");
     } else {
         put(&id(field), "aria-invalid", "true");
+        id(field).scroll_into_view_with_bool(true);
         focus(&id(field));
     }
 }
@@ -653,6 +693,8 @@ async fn save() {
         return;
     }
     if is_list && array(&body["track_ids"]).is_empty() {
+        select_view(false);
+        render();
         fail("Add at least one song.", SEARCH);
         return;
     }
@@ -831,6 +873,7 @@ pub(super) fn init() {
             }
         });
         editor_mode(true);
+        select_view(true);
         render();
         show(ERROR, false);
         focus(&id("stationEditorTitle"));
@@ -851,27 +894,40 @@ pub(super) fn init() {
                 });
             }
             if name != NAME {
-                paint(false);
+                render();
             }
         });
         if name != NAME {
             on(&id(name), "keydown", move |e| {
                 if e.unchecked_ref::<KeyboardEvent>().key() == "Enter" {
                     e.prevent_default();
-                    if name == SEARCH {
-                        focus_first(
-                            &id("stationEditorResults"),
-                            "[data-lib=add]:not([aria-disabled])",
-                        );
+                    if name == SEARCH
+                        && let Some(details) =
+                            first(&id("stationEditorResults"), "[data-lib=details]")
+                    {
+                        details.scroll_into_view_with_bool(false);
+                        focus(&details);
                     }
                 }
             });
         }
     }
     for name in [MODE, "stationEditorSkip"] {
-        on(&id(name), "change", |_| paint(false));
+        on(&id(name), "change", |_| render());
     }
-    click("stationEditorList", list_click);
+    for (name, selected) in [
+        ("stationEditorBrowse", false),
+        ("stationEditorSelected", true),
+    ] {
+        click(name, move |_| {
+            select_view(selected);
+            render();
+            id(DIALOG).set_scroll_top(0);
+        });
+    }
+    click("stationEditorAddSong", song_click);
+    click("stationEditorList", song_click);
+    click("stationEditorPreview", song_click);
     click(ERROR, |e| {
         if target(&e, "[data-lib=retry]").is_some() {
             spawn_local(save());
