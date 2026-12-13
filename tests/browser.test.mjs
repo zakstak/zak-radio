@@ -150,8 +150,21 @@ test("Android controls handle late replies, Next, Stop and Reader seeks", async 
     await page.evaluate(() => document.querySelector("audio").paused),
     true,
   );
+  assert.match(await audio.getAttribute("src"), /^\/media\/song0\//);
+  // This time the native start completes after removal, with Radio already cued.
+  await page.locator("#download").click();
+  await saved.waitFor();
+  await page.request.post(base + "/api/control", {
+    data: { action: "seek", position: 8 },
+  });
+  await page.waitForFunction(
+    () => document.querySelector("audio").currentTime >= 8,
+  );
   await page.evaluate(() => command("play"));
   await requests(2);
+  assert.match(await audio.getAttribute("src"), /^blob:/);
+  await saved.click();
+  await saved.waitFor({ state: "hidden" });
   assert.match(await audio.getAttribute("src"), /^\/media\/song0\//);
   await page.evaluate(() => {
     const { requestId } = outbound.findLast((m) => m.type === "media.prepare");
@@ -163,6 +176,7 @@ test("Android controls handle late replies, Next, Stop and Reader seeks", async 
       return media?.state === "playing" && media.canSkipNext === allowed;
     }, canSkipNext);
   await playing(true);
+  assert.ok(await audio.evaluate((a) => a.currentTime >= 8));
   await page.evaluate(() => command("nexttrack"));
   await requests(3);
   await page.evaluate(() => {
@@ -473,7 +487,9 @@ test("Going offline after removal lets Radio finish the song only once", async (
 });
 
 test("A stalled shell install leaves songs usable and a failed install retries on launch", async (t) => {
-  const { base, context } = await downloadContext(t);
+  const { base, context } = await downloadContext(t, {
+    viewport: { width: 390, height: 640 },
+  });
   const page = await context.newPage();
   await page.goto(base);
   const font = "**/static/fonts/jetbrains-mono-700.woff2";
@@ -508,7 +524,10 @@ test("A stalled shell install leaves songs usable and a failed install retries o
     .locator("#downloadLaunchStatus")
     .filter({ hasText: "retry" })
     .waitFor();
-  assert.ok(await page.getByRole("button", { name: "Undo" }).isVisible());
+  const warning = await page.locator("#downloadLaunchStatus").boundingBox();
+  const undo = await page.getByRole("button", { name: "Undo" }).boundingBox();
+  assert.ok(warning.y >= 0 && warning.y + warning.height <= undo.y);
+  assert.ok(undo.y + undo.height <= page.viewportSize().height);
   await page.locator('.primary-nav [data-route="/library"]').click();
   await page.locator('[data-library-filter="downloaded"]').click();
   await page.locator("#libraryTracks [data-downloaded]").waitFor();

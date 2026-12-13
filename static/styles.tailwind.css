@@ -1223,6 +1223,10 @@ html:root[data-zs-theme="radio"] {
   background: var(--zs-canvas);
 }
 
+.app-rail.zs-product-bar:has(#downloadLaunchStatus:not([hidden])) {
+  height: auto;
+}
+
 /* Equal side columns keep the navigation still when the status text changes. */
 
 .app-rail.zs-product-bar .app-rail-inner {

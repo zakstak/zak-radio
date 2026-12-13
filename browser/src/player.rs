@@ -139,6 +139,18 @@ pub fn set_loop(enabled: bool) {
     audio().set_loop(enabled && !download_removed());
 }
 
+// A stream and its verified local copy share the same timeline.
+fn switch_copy(audio: &HtmlAudioElement, src: &str) {
+    let position = if audio.ended() {
+        0.
+    } else {
+        audio.current_time()
+    };
+    audio.set_src(src);
+    audio.load();
+    audio.set_current_time(position);
+}
+
 // Let an active copy finish, but don't keep a removed file for replay.
 pub fn release_removed_download() {
     if !download_removed() {
@@ -155,7 +167,7 @@ pub fn release_removed_download() {
             p.source.download = None;
             p.source.src.clone()
         });
-        audio.set_src(&src);
+        switch_copy(&audio, &src);
     } else {
         stop();
     }
@@ -249,14 +261,7 @@ pub async fn play() -> bool {
             local_song(source.owner, &source.src)
         })
     {
-        let position = if audio.ended() {
-            0.
-        } else {
-            audio.current_time()
-        };
-        audio.set_src(&song.audio);
-        audio.load();
-        audio.set_current_time(position);
+        switch_copy(&audio, &song.audio);
         PLAYER.with_borrow_mut(|p| p.source.download = Some(song));
     }
     let (operation, title) = PLAYER.with_borrow_mut(|p| {
