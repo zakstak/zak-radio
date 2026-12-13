@@ -142,25 +142,61 @@ test("Browse shows a catalog failure that arrives after opening the editor", asy
   await results.getByText("Couldn’t load the library.").waitFor();
 });
 
-test("failed refresh keeps focus on already loaded songs", async (t) => {
+async function openForRefresh(t, kind) {
   const { base } = await start(t);
   const page = await openPage(t);
-  const stream = Promise.withResolvers();
-  await page.route("**/api/station/events?*", (route) => stream.resolve(route));
+  await page.addInitScript(() => {
+    window.EventSource = class extends EventSource {
+      constructor(url) {
+        super(url);
+        window.stationStream = this;
+      }
+    };
+  });
   await page.goto(base + "/library");
   await page.locator("#newStation").click();
-  await page.getByRole("button", { name: "Hand-picked station" }).click();
-  const add = page.getByRole("button", { name: "Add Aurora" });
-  await add.focus();
-  await page.route("**/api/tracks", (route) => route.fulfill({ status: 503 }));
+  await page.getByRole("button", { name: kind }).click();
+  return page;
+}
+
+async function failRefresh(page, vote) {
+  const request = Promise.withResolvers();
+  await page.route("**/api/tracks", (route) => request.resolve(route));
+  const emit = (type, data) =>
+    page.evaluate(
+      ({ type, data }) =>
+        window.stationStream.dispatchEvent(
+          new MessageEvent(type, { data: JSON.stringify(data) }),
+        ),
+      { type, data },
+    );
+  await emit("catalog", {});
+  const refresh = await request.promise;
+  if (vote) await emit("track", { revision: 1, tracks: [vote] });
   // The station poll follows completion of the catalog refresh.
   const poll = page.waitForRequest("**/api/station?*");
-  await (
-    await stream.promise
-  ).fulfill({
-    contentType: "text/event-stream",
-    body: "event: catalog\ndata: {}\n\n",
-  });
+  await refresh.fulfill({ status: 503 });
   await poll;
+}
+
+test("failed refresh keeps focus on already loaded songs", async (t) => {
+  const page = await openForRefresh(t, "Hand-picked station");
+  const add = page.getByRole("button", { name: "Add Aurora" });
+  await add.focus();
+  await failRefresh(page);
   assert.ok(await add.evaluate((button) => button === document.activeElement));
+});
+
+test("filter samples apply votes received during a failed refresh", async (t) => {
+  const page = await openForRefresh(t, "Filter station");
+  await page.locator("#stationEditorSkip").check();
+  const sample = page.locator("#stationEditorPreview");
+  await sample.getByText("Aurora", { exact: true }).waitFor();
+  await failRefresh(page, {
+    track_id: "song1",
+    disliked: true,
+    dislike_count: 1,
+  });
+  assert.doesNotMatch(await sample.innerText(), /Aurora/);
+  assert.match(await sample.innerText(), /Glass Harbor/);
 });
