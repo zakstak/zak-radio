@@ -412,7 +412,9 @@ pub fn init() {
             );
         });
         if let Ok(observer) = web_sys::ResizeObserver::new(resize.as_ref().unchecked_ref()) {
-            observer.observe(&rail);
+            let options = web_sys::ResizeObserverOptions::new();
+            options.set_box(web_sys::ResizeObserverBoxOptions::BorderBox);
+            observer.observe_with_options(&rail, &options);
             resize.forget();
         }
     }

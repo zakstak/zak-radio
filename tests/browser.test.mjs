@@ -537,6 +537,15 @@ test("A stalled shell install leaves songs usable and a failed install retries o
   await page.locator("#lyricsOpen").click();
   await page.locator("#lyricsSheetClose").click();
   await page.locator('.primary-nav [data-route="/library"]').click();
+  // A new safe-area inset grows the header without changing its content box.
+  await page.evaluate(() =>
+    document.documentElement.style.setProperty("--safe-top", "48px"),
+  );
+  await page.waitForFunction(() => {
+    const search = document.querySelector(".library-tools");
+    const header = document.querySelector(".app-rail").getBoundingClientRect();
+    return parseFloat(getComputedStyle(search).top) === header.bottom;
+  });
   await page.locator('[data-library-filter="downloaded"]').click();
   await page.locator("#libraryTracks [data-downloaded]").waitFor();
   assert.ok(await page.locator("#librarySaveFilter").isHidden());
