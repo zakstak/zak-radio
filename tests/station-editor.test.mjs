@@ -4,6 +4,19 @@ import { test } from "node:test";
 import { chromium } from "playwright-core";
 import { start, volume } from "./fixture.mjs";
 
+async function openPage(t, options) {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage(options);
+  page.setDefaultTimeout(6000);
+  await page.route("https://services.home.zakstak.com/**", (route) =>
+    route.abort(),
+  );
+  return page;
+}
+
 test("inspect and preview songs before adding them to a station", async (t) => {
   const root = volume();
   writeFileSync(
@@ -11,19 +24,11 @@ test("inspect and preview songs before adding them to a station", async (t) => {
     "A quiet piano duet.\nModel: Test model",
   );
   const { base } = await start(t, root);
-  const browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
-  });
-  t.after(() => browser.close());
-  const page = await browser.newPage({
+  const page = await openPage(t, {
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     isMobile: true,
   });
-  page.setDefaultTimeout(6000);
-  await page.route("https://services.home.zakstak.com/**", (route) =>
-    route.abort(),
-  );
   await page.goto(base + "/library#stations");
   await page.locator("#newStation").click();
   await page.getByRole("button", { name: "Hand-picked station" }).click();
@@ -46,6 +51,13 @@ test("inspect and preview songs before adding them to a station", async (t) => {
   await details.getByText("Lyrics", { exact: true }).click();
   await details.getByText("A line of lyrics").waitFor();
   assert.ok(await page.locator("audio").evaluate((audio) => audio.paused));
+  // A vote from another listener refreshes the rows behind the dialog.
+  await page.request.post(base + "/api/reaction", {
+    data: { track_id: "song1", reaction: "like" },
+  });
+  await page
+    .locator('#libraryTracks [data-track-id="song1"] .track-card-liked-badge')
+    .waitFor({ state: "attached" });
   await page.goBack();
   await details.waitFor({ state: "hidden" });
   assert.equal(await search.inputValue(), "lyrics");
@@ -54,7 +66,7 @@ test("inspect and preview songs before adding them to a station", async (t) => {
     await editor.locator("#stationEditorSongCount").innerText(),
     "(0)",
   );
-  assert.ok(await inspect.evaluate((node) => document.activeElement === node));
+  await aurora.locator('[data-lib="details"]:focus').waitFor();
 
   await aurora.getByRole("button", { name: "Preview Aurora" }).click();
   await aurora.getByRole("button", { name: "Pause Aurora" }).click();
@@ -64,6 +76,7 @@ test("inspect and preview songs before adding them to a station", async (t) => {
   );
   await inspect.click();
   await details.getByRole("button", { name: "Add to station" }).click();
+  await aurora.locator('[data-lib="remove"]:focus').waitFor();
   await results.getByRole("button", { name: "Add Garden" }).click();
   await editor.getByRole("button", { name: "Selected (2)" }).click();
   await editor.getByRole("button", { name: "Remove Garden" }).click();
@@ -88,15 +101,7 @@ test("inspect and preview songs before adding them to a station", async (t) => {
 
 test("Library and filter matches open read-only song details", async (t) => {
   const { base } = await start(t);
-  const browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
-  });
-  t.after(() => browser.close());
-  const page = await browser.newPage();
-  page.setDefaultTimeout(6000);
-  await page.route("https://services.home.zakstak.com/**", (route) =>
-    route.abort(),
-  );
+  const page = await openPage(t);
   await page.goto(base + "/library");
   const details = page.locator("#queueDetails");
   await page
@@ -121,4 +126,18 @@ test("Library and filter matches open read-only song details", async (t) => {
   await page.keyboard.press("Escape");
   assert.equal(await query.inputValue(), "Harbor");
   assert.ok(await editor.isVisible());
+});
+
+test("Browse shows a catalog failure that arrives after opening the editor", async (t) => {
+  const { base } = await start(t);
+  const page = await openPage(t);
+  const request = Promise.withResolvers();
+  await page.route("**/api/tracks", (route) => request.resolve(route));
+  await page.goto(base + "/library");
+  await page.locator("#newStation").click();
+  await page.getByRole("button", { name: "Hand-picked station" }).click();
+  const results = page.locator("#stationEditorResults");
+  await results.getByText("Loading songs…").waitFor();
+  await (await request.promise).fulfill({ status: 503 });
+  await results.getByText("Couldn’t load the library.").waitFor();
 });

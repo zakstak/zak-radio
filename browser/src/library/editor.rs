@@ -289,6 +289,14 @@ pub(super) fn filter(save_shown: bool) {
     );
 }
 
+fn catalog_status() -> String {
+    if radio::catalog_failed() {
+        "Couldn’t load the library.".into()
+    } else {
+        "Loading songs…".into()
+    }
+}
+
 fn filter_preview(lib: &Library, query: &str, shown: &[String], note: &str) {
     let words = input(QUERY).value();
     let p = Browse {
@@ -307,7 +315,7 @@ fn filter_preview(lib: &Library, query: &str, shown: &[String], note: &str) {
         .sort_by_key(|(i, m)| std::cmp::Reverse((m.score, lib.entries[*i].date)));
     let n = results.hits.len();
     let message = if lib.entries.is_empty() {
-        "Checking which songs match…".into()
+        catalog_status()
     } else if n == 0 {
         "No songs match these words. Try different words or include more songs.".into()
     } else {
@@ -463,11 +471,7 @@ fn list_preview(lib: &Library, members: &[String], limit: usize) {
     let n = results.hits.len();
     if n == 0 {
         let message = if lib.entries.is_empty() {
-            if radio::catalog_failed() {
-                "Couldn’t load the library.".into()
-            } else {
-                "Loading songs…".into()
-            }
+            catalog_status()
         } else {
             format!("No songs match “{raw}”.")
         };
@@ -925,6 +929,23 @@ pub(super) fn init() {
             id(DIALOG).set_scroll_top(0);
         });
     }
+    on(&id("queueDetails"), "close", |_| {
+        // A live update can replace the button the browser would refocus.
+        if !is_open(DIALOG)
+            || is_open("queueDetails")
+            || id(DIALOG).matches(":focus-within").unwrap_or(false)
+        {
+            return;
+        }
+        let key = prop(&id("queueDetails"), "data-track-id");
+        let list = if id("stationEditorList").has_attribute("hidden") {
+            "stationEditorPreview"
+        } else {
+            "stationEditorList"
+        };
+        let selector = format!(r#"[data-track-id="{key}"] [data-lib=details]"#);
+        focus(&first(&id(list), &selector).unwrap_or_else(|| id("stationEditorTitle")));
+    });
     click("stationEditorAddSong", song_click);
     click("stationEditorList", song_click);
     click("stationEditorPreview", song_click);

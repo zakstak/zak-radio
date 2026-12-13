@@ -98,11 +98,7 @@ pub(crate) fn song_details(track: &Value, can_add: bool) {
     attr("queueDetailsDownload", "href", &media(track));
     show("queueDetailsDownload", !can_add);
     show("stationEditorAddSong", can_add);
-    attr(
-        "stationEditorAddSong",
-        "data-track-id",
-        string(&track["id"]),
-    );
+    attr("queueDetails", "data-track-id", string(&track["id"]));
 
     // Give each opening its own nodes. Late responses cannot replace another song.
     let container = id("queueDetailsText");
