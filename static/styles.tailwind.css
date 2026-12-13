@@ -4989,7 +4989,7 @@ html:root[data-zs-theme="radio"] {
     @apply grid min-w-0 gap-0.5;
   }
   .station-kind button {
-    @apply m-0 min-h-11 cursor-pointer border-0 bg-transparent p-0 text-left text-[15px] leading-6 font-semibold text-radio-fg;
+    @apply m-0 cursor-pointer border-0 bg-transparent p-0 text-left text-[15px] leading-6 font-semibold text-radio-fg;
   }
   /* The whole card is the target. */
   .station-kind button::after {
@@ -5029,29 +5029,45 @@ html:root[data-zs-theme="radio"] {
   .library-editor-group legend {
     @apply mb-3 p-0;
   }
-  .library-editor-group h3,
   .library-match-count {
     @apply m-0;
   }
   .library-match-count.is-warning {
     color: var(--zs-warning);
   }
-  /* A live sample of what the filter plays: a few songs and the rest. */
-  .editor-preview {
-    @apply m-0 grid list-none gap-0 border-l-2 py-0.5 pl-3 text-sm leading-6;
-    border-color: var(--zs-line-strong);
+  .editor-views {
+    @apply sticky top-0 z-10;
+    box-shadow: 0 0 0 6px var(--zs-surface-raised);
   }
-  .editor-preview-song {
-    @apply flex min-w-0 gap-2;
-  }
-  .editor-preview-title {
-    @apply min-w-0 truncate font-semibold text-radio-fg;
-  }
-  .editor-preview-artist {
-    @apply min-w-0 shrink-[2] truncate text-radio-muted;
+  .editor-views button {
+    @apply flex w-auto flex-1 items-center justify-center gap-1 text-[13px] font-semibold;
   }
   .editor-preview-more {
-    @apply text-radio-muted;
+    @apply py-2 text-sm text-radio-muted;
+  }
+  #queueDetails {
+    overflow-wrap: anywhere;
+  }
+  #queueDetailsClose {
+    @apply shrink-0;
+  }
+  #queueDetailsFacts {
+    @apply grid-cols-2 items-start;
+  }
+  #queueDetailsText:not(:has(> :not([hidden]))) {
+    display: none;
+  }
+  @media (min-height: 600px) {
+    #queueDetails .station-sheet-head {
+      @apply sticky top-0 z-10 -mx-5 -mt-5 bg-radio-panel px-5 pt-5 pb-2 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-6;
+    }
+  }
+  .library-editor {
+    scroll-padding-block: 64px 88px;
+    overflow-wrap: anywhere;
+  }
+  #stationEditorError {
+    @apply sticky bottom-[70px] z-10 bg-radio-panel;
   }
   /* Why the saved words differ from the search, said before saving. */
   .editor-notice {
@@ -5062,58 +5078,56 @@ html:root[data-zs-theme="radio"] {
     @apply m-0;
   }
   .editor-songs {
-    @apply m-0 grid list-none gap-0 p-0;
+    @apply m-0 grid min-w-0 list-none gap-0 p-0;
   }
   .editor-songs > li + li {
     @apply border-t border-radio-line;
   }
   .editor-song {
-    @apply min-h-14 py-1.5;
-    display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) 44px auto;
-    align-items: center;
-    gap: 8px;
+    @apply grid grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-3 py-2;
   }
   .editor-song-art {
-    @apply size-10 shrink-0 overflow-hidden bg-radio-soft;
+    @apply relative size-12 bg-radio-soft;
     border-radius: var(--zs-radius-control);
   }
+  .editor-song-art .track-cover-fallback,
   .editor-song-art .track-cover {
     @apply block size-full object-cover;
+    border-radius: inherit;
+  }
+  .editor-song-preview {
+    @apply absolute inset-0 grid cursor-pointer place-items-center border-0 bg-black/40 p-0 text-white hover:bg-black/65;
+    border-radius: inherit;
+  }
+  .editor-song-preview svg {
+    @apply size-6 fill-current;
   }
   .editor-song-copy {
-    @apply grid min-w-0 flex-1 gap-0.5;
+    @apply grid min-w-0 cursor-pointer gap-0.5 border-0 bg-transparent p-0 text-left text-xs leading-4 text-radio-muted;
+    overflow-wrap: anywhere;
+  }
+  .editor-song-copy strong,
+  .editor-song-copy .tabular {
+    @apply line-clamp-2;
   }
   .editor-song-copy strong {
     @apply text-sm leading-5 font-semibold text-radio-fg;
-    overflow-wrap: anywhere;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
-  .editor-song-copy span {
-    @apply text-xs leading-4 text-radio-muted;
+  .editor-details-link {
+    @apply text-radio-accent-readable;
+  }
+  .editor-song-copy:hover .editor-details-link {
+    @apply underline;
+  }
+  .editor-missing {
+    @apply col-span-2 text-sm text-radio-muted;
   }
   .editor-song .button,
   .editor-song .button-quiet {
-    @apply shrink-0;
-  }
-  .editor-results {
-    @apply border border-radio-line bg-radio-bg px-3 py-1;
-    border-radius: var(--zs-radius-compact);
-  }
-  .editor-results .button {
-    @apply min-w-20;
-  }
-  .editor-results .button.is-added {
-    @apply cursor-default border-transparent bg-transparent opacity-100;
-    color: var(--zs-signal-readable);
+    @apply w-20 px-2;
   }
   .editor-song-excerpt {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
+    @apply m-0 mb-2 line-clamp-2 text-[13px] leading-5 text-radio-muted;
     overflow-wrap: anywhere;
   }
   .editor-empty {
@@ -5121,9 +5135,6 @@ html:root[data-zs-theme="radio"] {
   }
   .editor-search {
     @apply mt-0;
-  }
-  .editor-members {
-    @apply mt-1;
   }
   /* Leaving the editor with changes asks first. While it asks, the
      question replaces the footer, so there's one row of buttons. */
@@ -5302,28 +5313,6 @@ html:root[data-zs-theme="radio"] {
   }
   .shelf-card.is-collection .shelf-card-title {
     @apply line-clamp-1 text-sm leading-5 whitespace-nowrap;
-  }
-  .editor-song .editor-song-preview {
-    min-width: 44px;
-    width: 44px;
-    padding: 0;
-  }
-  .editor-song-preview svg {
-    width: 18px;
-    height: 18px;
-    fill: currentColor;
-  }
-  /* Up to two lines, so an untitled song's collection doesn't push its
-     length out of view. */
-  .editor-song-copy > span {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
-    overflow-wrap: anywhere;
-  }
-  .editor-song-copy .editor-song-excerpt {
-    display: none;
   }
   .editor-results-count {
     list-style: none;

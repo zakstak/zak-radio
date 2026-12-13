@@ -3,7 +3,7 @@
 mod stream;
 mod view;
 use crate::player::Owner;
-pub(crate) use view::fallback;
+pub(crate) use view::{fallback, song_details};
 
 use crate::{api, dom::*, library, lyrics, player, router};
 use futures::lock::Mutex;
@@ -225,7 +225,7 @@ async fn catalog() {
     change(|r| {
         let c = &mut r.catalog;
         c.loading = false;
-        if let Ok(mut data) = response
+        let changed = if let Ok(mut data) = response
             && let Some(tracks) = data["tracks"].as_array_mut()
             && !tracks.is_empty()
         {
@@ -238,13 +238,20 @@ async fn catalog() {
                 .collect();
             c.revision = string(&data["catalog_revision"]).to_owned();
             c.stats = data["track_stats_revision"].as_u64().unwrap_or_default();
-            c.generation += 1;
             c.failed = false;
+            true
         } else {
+            let first_failure = c.tracks.is_empty() && !c.failed;
             c.failed = true;
-        }
-        if let Some(snapshot) = c.pending_stats.take() {
-            c.merge_stats(snapshot);
+            first_failure
+        };
+        // A vote received during a failed refresh can still change the cached songs.
+        let replayed = c
+            .pending_stats
+            .take()
+            .is_some_and(|snapshot| c.merge_stats(snapshot));
+        if changed || replayed {
+            c.generation += 1;
         }
     });
     render();

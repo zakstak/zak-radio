@@ -2,7 +2,7 @@ use super::*;
 use crate::dom::query;
 use crate::player::Owner;
 
-pub(super) const PLAY: &str = r#"<svg class="playback-icon" data-icon="play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6.2v11.6a.8.8 0 0 0 1.2.7l9.3-5.8a.8.8 0 0 0 0-1.4L9.7 5.5a.8.8 0 0 0-1.2.7z"/></svg>"#;
+const PLAY: &str = r#"<svg class="playback-icon" data-icon="play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6.2v11.6a.8.8 0 0 0 1.2.7l9.3-5.8a.8.8 0 0 0 0-1.4L9.7 5.5a.8.8 0 0 0-1.2.7z"/></svg>"#;
 const PAUSE: &str = r#"<svg class="playback-icon" data-icon="pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5.5" width="4" height="13" rx="1.2"/><rect x="13.5" y="5.5" width="4" height="13" rx="1.2"/></svg>"#;
 const MORE: &str = r#"<svg class="library-dots" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>"#;
 
@@ -885,7 +885,7 @@ pub(super) fn menu(
 fn song_menu(trigger: &Element, track: &Value) {
     let artist = s(&track["artist"]);
     let group = group(track);
-    let mut actions = vec![];
+    let mut actions = vec![("details", "Song details".into())];
     if !artist.is_empty() {
         actions.push(("artist", format!("More by {artist}")));
     }
@@ -1024,6 +1024,11 @@ fn filters(e: Event) {
             "menu" => {
                 if let Some(t) = lookup(&track) {
                     song_menu(&control, &t);
+                }
+            }
+            "details" => {
+                if let Some(t) = lookup(&track) {
+                    radio::song_details(&t, false);
                 }
             }
             "add" => add_to_station(&track),

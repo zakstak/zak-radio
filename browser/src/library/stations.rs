@@ -448,10 +448,7 @@ fn choose(track: &str) {
         return;
     }
     STATE.with_borrow_mut(|st| st.choice = track.into());
-    text(
-        "newStationLede",
-        "What kind of station do you want to make?",
-    );
+    text("newStationLede", "How should your station choose songs?");
     show("newStationError", false);
     clear(&id("newStationError"));
     class(&id("newStationError"), "is-guidance", false);

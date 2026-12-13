@@ -49,7 +49,7 @@ fn clamp() {
     );
     class(&title, "is-clamped", long && !expanded);
 }
-fn facts(track: &Value) {
+fn facts(track: &Value, facts: &Element) {
     let kb = number(&track["audio_bytes"]) / 1024.;
     let size = if kb < 1. {
         "<1 KB".into()
@@ -70,7 +70,6 @@ fn facts(track: &Value) {
             })
         }
     };
-    let facts = id("trackFacts");
     facts.set_text_content(None);
     for (term, value) in [
         ("Artist", string(&track["artist"]).to_owned()),
@@ -85,9 +84,68 @@ fn facts(track: &Value) {
         let row = el("div", "", "");
         append(&row, &el("dt", "", term));
         append(&row, &el("dd", "tabular", &value));
-        append(&facts, &row);
+        append(facts, &row);
     }
 }
+// The queue and station editor can inspect any song without changing Radio.
+pub(crate) fn song_details(track: &Value, can_add: bool) {
+    let name = title(track);
+    text("queueDetailsTitle", &name);
+    facts(track, &id("queueDetailsFacts"));
+    let notes = string(&track["summary"]).trim();
+    text("queueDetailsNotes", notes);
+    show("queueDetailsNotes", !notes.is_empty());
+    crate::downloads::bind(&id("queueDetailsDownload"), track);
+    show("queueDetailsDownload", !can_add);
+    show("stationEditorAddSong", can_add);
+    attr("queueDetails", "data-track-id", string(&track["id"]));
+
+    // Give each opening its own nodes. Late responses cannot replace another song.
+    let container = id("queueDetailsText");
+    container.set_text_content(None);
+    let copy = el("p", "prompt-copy", "Loading description…");
+    let meta = el("details", "prompt-meta", "");
+    toggle(&meta, "hidden", true);
+    append(&container, &copy);
+    append(&container, &meta);
+    let path = format!("/api/track/{}?kind=", encode(string(&track["id"])));
+    if track["has_lyrics"] == true {
+        let lyrics = el("details", "prompt-meta", "");
+        append(&lyrics, &el("summary", "", "Lyrics"));
+        let lines = el("p", "prompt-copy", "Loading lyrics…");
+        append(&lyrics, &lines);
+        append(&container, &lyrics);
+        let url = format!("{path}lyrics");
+        spawn_local(async move {
+            let result = api::get(&url).await;
+            lines.set_text_content(Some(match &result {
+                Ok(data) => string(&data["lyrics"]),
+                Err(_) => "Couldn’t load lyrics. Reopen song details to try again.",
+            }));
+        });
+    }
+    spawn_local(async move {
+        let Ok(data) = api::get(&format!("{path}prompt")).await else {
+            copy.set_text_content(Some(
+                "Couldn’t load the description. Reopen song details to try again.",
+            ));
+            return;
+        };
+        let fields = el("dl", "track-facts prompt-meta-list", "");
+        let description = lyrics::describe(string(&data["prompt"]), &name, &fields);
+        copy.set_text_content(Some(description.trim()));
+        toggle(&copy, "hidden", description.trim().is_empty());
+        if fields.child_element_count() > 0 {
+            append(&meta, &el("summary", "", "Creation details"));
+            append(&meta, &fields);
+            toggle(&meta, "hidden", false);
+        }
+    });
+    router::open("queueDetails");
+    id("queueDetails").set_scroll_top(0);
+    focus(&id("queueDetailsTitle"));
+}
+
 fn song(track: &Value) {
     let key = string(&track["id"]);
     let name = title(track);
@@ -123,7 +181,7 @@ fn song(track: &Value) {
     } else {
         fallback();
     }
-    facts(track);
+    facts(track, &id("trackFacts"));
     attr("radioView", "data-track-id", key);
     attr("radioView", "data-catalog", &catalog_revision());
     toggle(&id("radioView"), "data-seekable", seekable());
@@ -907,11 +965,7 @@ pub(super) fn init() {
         let key = row.get_attribute("data-track-id").unwrap_or_default();
         let Some(t) = track(&key) else { return };
         if action == "details" {
-            text("queueDetailsTitle", &title(&t));
-            text("queueDetailsMeta", &byline(&t));
-            text("queueDetailsDescription", string(&t["summary"]));
-            crate::downloads::bind(&id("queueDetailsDownload"), &t);
-            router::open("queueDetails");
+            song_details(&t, false);
             return;
         }
         let Some(position) = row
