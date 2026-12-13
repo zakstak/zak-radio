@@ -173,10 +173,12 @@ async function failRefresh(page, vote) {
   await emit("catalog", {});
   const refresh = await request.promise;
   if (vote) await emit("track", { revision: 1, tracks: [vote] });
-  // The station poll follows completion of the catalog refresh.
-  const poll = page.waitForRequest("**/api/station?*");
+  // Library repaints on failure even when the editor keeps its existing rows.
+  const card = await page
+    .locator('#libraryTracks [data-track-id="song1"]')
+    .elementHandle();
   await refresh.fulfill({ status: 503 });
-  await poll;
+  await page.waitForFunction((previous) => !previous.isConnected, card);
 }
 
 test("failed refresh keeps focus on already loaded songs", async (t) => {
