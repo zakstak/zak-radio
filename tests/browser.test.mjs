@@ -132,8 +132,15 @@ test("Android controls handle late replies, Next, Stop and Reader seeks", async 
       (n) => outbound.filter((m) => m.type === "media.prepare").length === n,
       n,
     );
+  await page.locator("#download:enabled").click();
+  const saved = page.locator("#download[data-downloaded]");
+  await saved.waitFor();
   await page.locator("#playPause").click();
   await requests(1);
+  const audio = page.locator("audio");
+  assert.match(await audio.getAttribute("src"), /^blob:/);
+  await saved.click();
+  await saved.waitFor({ state: "hidden" });
   await page.evaluate(() => {
     command("pause");
     const { requestId } = outbound.find((m) => m.type === "media.prepare");
@@ -145,6 +152,7 @@ test("Android controls handle late replies, Next, Stop and Reader seeks", async 
   );
   await page.evaluate(() => command("play"));
   await requests(2);
+  assert.match(await audio.getAttribute("src"), /^\/media\/song0\//);
   await page.evaluate(() => {
     const { requestId } = outbound.findLast((m) => m.type === "media.prepare");
     hostReply({ type: "media.ready", requestId, ready: true });
@@ -440,6 +448,30 @@ test("Corruption and full storage leave no partial download and allow retry", as
   assert.equal(await page.locator("#libraryTracks [data-track-id]").count(), 1);
 });
 
+test("Going offline after removal lets Radio finish the song only once", async (t) => {
+  const { base, context } = await downloadContext(t);
+  const page = await context.newPage();
+  await page.goto(base);
+  await page.locator("#download:enabled").click();
+  const saved = page.locator("#download[data-downloaded]");
+  await saved.waitFor();
+  await page.locator("#playPause").click();
+  await page.waitForFunction(
+    () => document.querySelector("audio").currentTime > 0,
+  );
+  await saved.click();
+  await saved.waitFor({ state: "hidden" });
+  await context.setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+  const audio = page.locator("audio");
+  assert.match(await audio.getAttribute("src"), /^blob:/);
+  assert.ok(await audio.evaluate((a) => !a.paused && !a.loop));
+  await audio.evaluate((a) => (a.currentTime = a.duration - 0.1));
+  await page.waitForFunction(
+    () => !document.querySelector("audio").src.startsWith("blob:"),
+  );
+});
+
 test("A stalled shell install leaves songs usable and a failed install retries on launch", async (t) => {
   const { base, context } = await downloadContext(t);
   const page = await context.newPage();
@@ -466,20 +498,21 @@ test("A stalled shell install leaves songs usable and a failed install retries o
       await page.locator(".snackbar-message").innerText(),
       /keep .*open/i,
     );
+    await page.locator("#next").click();
+    await page.getByRole("button", { name: "Undo" }).waitFor();
+    assert.ok(await page.locator("#downloadLaunchStatus").isVisible());
   } finally {
     stalled.resolve();
   }
   await page
-    .locator(".snackbar-message")
-    .filter({ hasText: "retry" })
-    .waitFor();
-  await page.getByRole("button", { name: "Show downloads" }).click();
-  await page.locator("#libraryTracks [data-downloaded]").waitFor();
-  assert.ok(await page.locator("#librarySaveFilter").isHidden());
-  await page
     .locator("#downloadLaunchStatus")
     .filter({ hasText: "retry" })
     .waitFor();
+  assert.ok(await page.getByRole("button", { name: "Undo" }).isVisible());
+  await page.locator('.primary-nav [data-route="/library"]').click();
+  await page.locator('[data-library-filter="downloaded"]').click();
+  await page.locator("#libraryTracks [data-downloaded]").waitFor();
+  assert.ok(await page.locator("#librarySaveFilter").isHidden());
   await page.reload();
   await page.waitForFunction(() => navigator.serviceWorker.ready);
   await context.setOffline(true);

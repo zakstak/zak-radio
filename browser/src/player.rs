@@ -126,13 +126,17 @@ fn local_song(who: Owner, src: &str) -> Option<Rc<downloads::Song>> {
     .filter(|song| media(&song.track) == src)
 }
 
-pub fn download_removed() -> bool {
+fn download_removed() -> bool {
     PLAYER.with_borrow(|p| {
         p.source
             .download
             .as_ref()
             .is_some_and(|song| downloads::matching(&song.track).is_none())
     })
+}
+
+pub fn set_loop(enabled: bool) {
+    audio().set_loop(enabled && !download_removed());
 }
 
 // Let an active copy finish, but don't keep a removed file for replay.
@@ -142,7 +146,8 @@ pub fn release_removed_download() {
     }
     let audio = audio();
     audio.set_loop(false);
-    if !audio.paused() || starting() {
+    // A pending Android start is still paused. Canceling it won't emit a pause event.
+    if !audio.paused() {
         return;
     }
     if owner() == Owner::Radio {

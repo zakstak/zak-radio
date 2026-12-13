@@ -659,9 +659,7 @@ pub fn sync() {
     } else if (audio.current_time() - estimated).abs() > 1.25 {
         audio.set_current_time(estimated);
     }
-    audio.set_loop(
-        (s["repeat_one"] == true || hearing() && !connected()) && !player::download_removed(),
-    );
+    player::set_loop(s["repeat_one"] == true || hearing() && !connected());
     if !hearing() {
         if !audio.paused() || player::starting() {
             player::pause();
@@ -777,7 +775,7 @@ pub fn init() {
     on(&document(), "visibilitychange", |_| spawn_local(poll()));
     on(&window(), "offline", |_| {
         if hearing() {
-            player::audio().set_loop(true);
+            player::set_loop(true);
         }
         render();
     });

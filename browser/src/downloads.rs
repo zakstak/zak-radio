@@ -182,18 +182,16 @@ fn ensure_shell(download: Option<String>) {
         if show_failure {
             text("downloadLaunchStatus", FAILED);
         }
-        if let (Some(name), Some(message)) = (download, notice) {
-            if message.is_connected() {
-                let status = if failed {
-                    format!("Saved “{name}”. {FAILED}")
-                } else {
-                    format!("Downloaded “{name}” on this device.")
-                };
-                message.set_text_content(Some(&status));
-                text("notifyAnnouncer", &status);
-            } else if show_failure && query(".snackbar").is_none() {
-                notify_action(FAILED, "Show downloads", open_downloads);
-            }
+        if let (Some(name), Some(message)) = (download, notice)
+            && message.is_connected()
+        {
+            let status = if failed {
+                format!("Saved “{name}”. {FAILED}")
+            } else {
+                format!("Downloaded “{name}” on this device.")
+            };
+            message.set_text_content(Some(&status));
+            text("notifyAnnouncer", &status);
         }
     });
 }
