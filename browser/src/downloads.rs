@@ -10,7 +10,7 @@ use std::{
 };
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::spawn_local;
-use web_sys::{Blob, Element, Url};
+use web_sys::{Blob, BroadcastChannel, Element, MessageEvent, Url};
 
 #[wasm_bindgen(raw_module = "/static/downloads.js")]
 extern "C" {
@@ -24,6 +24,8 @@ extern "C" {
 
     #[wasm_bindgen(catch, js_name = readDownloads)]
     async fn read() -> Result<js_sys::Array, JsValue>;
+    #[wasm_bindgen(catch, js_name = readDownload)]
+    async fn read_song(id: &str) -> Result<Option<Record>, JsValue>;
     #[wasm_bindgen(catch, js_name = saveDownload)]
     async fn save(metadata: &str, source: &str, artwork: &str) -> Result<Record, JsValue>;
     #[wasm_bindgen(catch, js_name = removeDownload)]
@@ -82,6 +84,7 @@ struct Downloads {
 
 thread_local! {
     static DOWNLOADS: RefCell<Downloads> = RefCell::default();
+    static CHANGES: Option<BroadcastChannel> = BroadcastChannel::new("zak-radio-downloads").ok();
 }
 
 pub fn get(id: &str) -> Option<Rc<Song>> {
@@ -145,10 +148,50 @@ fn refresh() {
     for button in all("[data-download]") {
         paint(&button);
     }
-    show(
-        "radioDownloads",
-        DOWNLOADS.with_borrow(|d| !d.songs.is_empty()),
-    );
+    let empty = DOWNLOADS.with_borrow(|d| d.songs.is_empty());
+    show("radioDownloads", !empty);
+    if empty {
+        show("downloadLaunchStatus", false);
+    }
+}
+
+// The song is playable as soon as IndexedDB commits. Installing the shell
+// can take longer or fail independently, so retry it on launch and reconnect.
+fn ensure_shell() {
+    if !window().navigator().on_line() || DOWNLOADS.with_borrow(|d| d.songs.is_empty()) {
+        return;
+    }
+    spawn_local(async {
+        text(
+            "downloadLaunchStatus",
+            "Preparing Zak Radio to open offline…",
+        );
+        show("downloadLaunchStatus", true);
+        let failed = prepare_offline().await.is_err();
+        if failed {
+            text(
+                "downloadLaunchStatus",
+                "Keep Zak Radio open to play offline. We’ll retry setup when you reconnect or reopen the app.",
+            );
+        }
+        show(
+            "downloadLaunchStatus",
+            failed && DOWNLOADS.with_borrow(|d| !d.songs.is_empty()),
+        );
+    });
+}
+
+fn publish(key: &str, song: Option<Song>) {
+    DOWNLOADS.with_borrow_mut(|d| {
+        if let Some(song) = song {
+            d.songs.insert(key.to_owned(), Rc::new(song));
+        } else {
+            d.songs.remove(key);
+        }
+    });
+    refresh();
+    library::download_changed(key);
+    player::render();
 }
 
 fn open_downloads() {
@@ -174,30 +217,27 @@ fn change(key: String, digest: String) {
     refresh();
     spawn_local(async move {
         let name = title(&track);
-        let mut offline = true;
         let result = if saved.is_some() {
             remove(&key).await.map(|_| None)
         } else {
             notify(&format!("Downloading “{name}”…"));
-            let (shell, song) = futures::join!(prepare_offline(), async {
-                save(&track.to_string(), &media(&track), &cover(&track)).await
-            });
-            offline = shell.is_ok();
-            song.and_then(|record| Song::open(record).map(Some).ok_or(JsValue::NULL))
+            save(&track.to_string(), &media(&track), &cover(&track))
+                .await
+                .and_then(|record| Song::open(record).map(Some).ok_or(JsValue::NULL))
         };
         DOWNLOADS.with_borrow_mut(|d| d.pending.remove(&key));
         match result {
             Ok(Some(song)) => {
-                DOWNLOADS.with_borrow_mut(|d| d.songs.insert(key.clone(), Rc::new(song)));
-                let message = if offline {
-                    format!("Downloaded “{name}” on this device.")
-                } else {
-                    format!("Downloaded “{name}”. Keep Zak Radio open to play offline.")
-                };
-                notify_action(&message, "Show downloads", open_downloads);
+                publish(&key, Some(song));
+                notify_action(
+                    &format!("Downloaded “{name}” on this device."),
+                    "Show downloads",
+                    open_downloads,
+                );
+                ensure_shell();
             }
             Ok(None) => {
-                DOWNLOADS.with_borrow_mut(|d| d.songs.remove(&key));
+                publish(&key, None);
                 notify(&format!("Removed “{name}” from this device."));
             }
             Err(e) => {
@@ -216,13 +256,31 @@ fn change(key: String, digest: String) {
                 return;
             }
         }
-        refresh();
-        library::download_changed(&key);
-        player::render();
+        CHANGES.with(|channel| {
+            if let Some(channel) = channel {
+                let _ = channel.post_message(&key.into());
+            }
+        });
     });
 }
 
 pub fn init() {
+    // Send only an invalidation. Another tab may have committed a newer
+    // version before this message arrives.
+    CHANGES.with(|channel| {
+        if let Some(channel) = channel {
+            on(channel, "message", |event| {
+                let Some(key) = event.unchecked_into::<MessageEvent>().data().as_string() else {
+                    return;
+                };
+                spawn_local(async move {
+                    if let Ok(record) = read_song(&key).await {
+                        publish(&key, record.and_then(Song::open));
+                    }
+                });
+            });
+        }
+    });
     on(&document(), "click", |e| {
         if let Some(button) = closest(&e, "[data-download]:enabled") {
             change(
@@ -231,9 +289,11 @@ pub fn init() {
             );
         }
     });
-    for event in ["online", "offline"] {
-        on(&window(), event, |_| refresh());
-    }
+    on(&window(), "offline", |_| refresh());
+    on(&window(), "online", |_| {
+        refresh();
+        ensure_shell();
+    });
     spawn_local(async {
         let result = read().await;
         DOWNLOADS.with_borrow_mut(|d| {
@@ -252,6 +312,7 @@ pub fn init() {
         refresh();
         let tracks = DOWNLOADS.with_borrow(|d| d.songs.values().map(|s| s.track.clone()).collect());
         library::load_downloads(tracks);
+        ensure_shell();
         radio::sync();
     });
 }

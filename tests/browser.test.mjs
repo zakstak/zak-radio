@@ -230,6 +230,23 @@ test("Android controls handle late replies, Next, Stop and Reader seeks", async 
   );
 });
 
+async function downloadContext(t, { root, viewport } = {}) {
+  const { base } = await start(t, root);
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
+  });
+  t.after(() => browser.close());
+  const context = await browser.newContext({ viewport });
+  context.setDefaultTimeout(8000);
+  const errors = [];
+  context.on("page", (page) =>
+    page.on("pageerror", (e) => errors.push(e.stack)),
+  );
+  t.after(() => assert.deepEqual(errors, []));
+  await context.route("https://services.home.zakstak.com/**", (r) => r.abort());
+  return { base, context };
+}
+
 test("Downloads survive an offline launch and play without the station", async (t) => {
   const root = volume();
   writeFileSync(
@@ -245,20 +262,10 @@ test("Downloads survive an offline launch and play without the station", async (
       "base64",
     ),
   );
-  const { base } = await start(t, root);
-  const browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
-  });
-  t.after(() => browser.close());
-  const context = await browser.newContext({
+  const { base, context } = await downloadContext(t, {
+    root,
     viewport: { width: 390, height: 850 },
   });
-  context.setDefaultTimeout(8000);
-  const errors = [];
-  context.on("page", (page) =>
-    page.on("pageerror", (e) => errors.push(e.stack)),
-  );
-  await context.route("https://services.home.zakstak.com/**", (r) => r.abort());
   let page = await context.newPage();
   await page.goto(base);
   await page.locator("#download:enabled").click();
@@ -277,6 +284,7 @@ test("Downloads survive an offline launch and play without the station", async (
   await page
     .locator('#libraryTracks [data-track-id="song2"][data-downloaded]')
     .waitFor();
+  await page.waitForFunction(() => navigator.serviceWorker.ready);
   await page.close();
 
   await context.setOffline(true);
@@ -339,20 +347,11 @@ test("Downloads survive an offline launch and play without the station", async (
   await page.locator('[data-library-filter="all"]').click();
   await play("song2").waitFor();
   assert.equal(await songs().count(), 3);
-  assert.deepEqual(errors, []);
 });
 
 test("Corruption and full storage leave no partial download and allow retry", async (t) => {
-  const { base } = await start(t);
-  const browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
-  });
-  t.after(() => browser.close());
-  const page = await browser.newPage();
-  page.setDefaultTimeout(8000);
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(error.stack));
-  await page.route("https://services.home.zakstak.com/**", (r) => r.abort());
+  const { base, context } = await downloadContext(t);
+  const page = await context.newPage();
   await page.goto(base + "/library?view=list");
   await page
     .locator('#libraryTracks [data-track-id="song1"] [data-control="preview"]')
@@ -409,7 +408,7 @@ test("Corruption and full storage leave no partial download and allow retry", as
   );
   const toggle = page.locator('#player [data-player="toggle"]');
   await toggle.click();
-  await page.context().setOffline(true);
+  await context.setOffline(true);
   await toggle.click();
   await page.waitForFunction(() => {
     const audio = document.querySelector("audio");
@@ -417,7 +416,7 @@ test("Corruption and full storage leave no partial download and allow retry", as
       audio.src.startsWith("blob:") && !audio.paused && audio.currentTime > 0
     );
   });
-  await page.context().setOffline(false);
+  await context.setOffline(false);
   await page.reload();
   await page
     .locator(
@@ -428,7 +427,7 @@ test("Corruption and full storage leave no partial download and allow retry", as
     const audio = document.querySelector("audio");
     return audio.src.startsWith("blob:") && audio.currentTime > 0;
   });
-  await page.context().setOffline(true);
+  await context.setOffline(true);
   await page.locator("#libraryReconnect").waitFor();
   assert.ok(
     await page
@@ -439,5 +438,77 @@ test("Corruption and full storage leave no partial download and allow retry", as
   );
   await page.locator('[data-library-filter="downloaded"]').click();
   assert.equal(await page.locator("#libraryTracks [data-track-id]").count(), 1);
-  assert.deepEqual(errors, []);
+});
+
+test("A stalled shell install leaves songs usable and a failed install retries on launch", async (t) => {
+  const { base, context } = await downloadContext(t);
+  const page = await context.newPage();
+  await page.goto(base);
+  const font = "**/static/fonts/jetbrains-mono-700.woff2";
+  const stalled = Promise.withResolvers();
+  await context.route(
+    font,
+    async (route) => {
+      await stalled.promise;
+      await route.fulfill({ status: 503 });
+    },
+    { times: 1 },
+  );
+  const request = context.waitForEvent("request", (r) =>
+    r.url().endsWith("jetbrains-mono-700.woff2"),
+  );
+  await page.locator("#download:enabled").click();
+  try {
+    await request;
+    await page.getByRole("button", { name: "Show downloads" }).click();
+    await page.locator("#libraryTracks [data-downloaded]").waitFor();
+    assert.ok(await page.locator("#librarySaveFilter").isHidden());
+  } finally {
+    stalled.resolve();
+  }
+  await page
+    .locator("#downloadLaunchStatus")
+    .filter({ hasText: "retry" })
+    .waitFor();
+  await page.reload();
+  await page.waitForFunction(() => navigator.serviceWorker.ready);
+  await context.setOffline(true);
+  assert.ok((await page.reload()).fromServiceWorker());
+  await page.locator("#libraryTracks [data-downloaded]").waitFor();
+});
+
+test("Open tabs follow downloads and distinguish a replacement with the same song ID", async (t) => {
+  const { base, context } = await downloadContext(t);
+  const radio = await context.newPage();
+  await radio.goto(base);
+  const library = await context.newPage();
+  await library.route("**/api/tracks", async (route) => {
+    const response = await route.fetch();
+    const catalog = await response.json();
+    catalog.tracks.find((t) => t.id === "song0").audio_sha256 = "a".repeat(64);
+    await route.fulfill({ response, json: catalog });
+  });
+  await library.goto(base + "/library?filter=downloaded&view=list");
+  await library.getByText("No downloads yet").waitFor();
+  await radio.locator("#download:enabled").click();
+  const preview = library.locator(
+    '#libraryTracks [data-track-id="song0"] [data-control="preview"]',
+  );
+  await preview.click();
+  await library.waitForFunction(
+    () => document.querySelector("audio").currentTime > 0,
+  );
+  await context.setOffline(true);
+  await library.locator('[data-library-filter="all"]').click();
+  await library.locator('#libraryTracks [data-track-id="song1"]').waitFor();
+  assert.ok(await preview.isDisabled());
+  assert.equal(
+    await preview.getAttribute("aria-label"),
+    "Preview Glass Harbor",
+  );
+  await library.locator('[data-library-filter="downloaded"]').click();
+  assert.equal(await preview.getAttribute("aria-label"), "Pause Glass Harbor");
+  await radio.locator("#download[data-downloaded]").click();
+  await library.getByText("No downloads yet").waitFor();
+  assert.ok(await library.locator("audio").evaluate((a) => !a.paused));
 });

@@ -215,7 +215,7 @@ pub fn edit_station(station_id: &str) {
 
 pub(super) fn filter(save_shown: bool) {
     let (query, filter, mut shown) = LIBRARY.with_borrow(|lib| {
-        if !active() {
+        if !active() || lib.browsing_downloads() {
             return (String::new(), "all".into(), Vec::new());
         }
         let search = lib.page.query.trim();
@@ -228,12 +228,11 @@ pub(super) fn filter(save_shown: bool) {
             .results
             .hits
             .iter()
-            .map(|(i, _)| lib.songs()[*i].id().to_owned())
+            .map(|(i, _)| lib.entries[*i].id().to_owned())
             .collect();
         (query, lib.page.filter.clone(), ids)
     });
-    let local = matches!(filter.as_str(), "mine" | "downloaded");
-    if local && save_shown {
+    if filter == "mine" && save_shown {
         open(
             Source::List {
                 members: shown,
@@ -245,15 +244,12 @@ pub(super) fn filter(save_shown: bool) {
         );
         return;
     }
-    let mode = if local { "all" } else { &filter };
+    let mode = if filter == "mine" { "all" } else { &filter };
     let mut note = String::new();
-    if local {
-        note = format!(
-            "Filter stations can’t use {}. This filter is local to this device.",
-            label(&filter)
-        );
+    if filter == "mine" {
+        note = "Filter stations can’t use Your likes, which are kept in this browser.".into();
         if !shown.is_empty() && shown.len() <= 400 {
-            note.push_str(" You can keep these songs as a hand-picked station instead.");
+            note.push_str(" You can keep the songs you liked as a hand-picked station instead.");
         }
     } else if save_shown {
         let matches = LIBRARY.with_borrow(|lib| {
@@ -392,10 +388,10 @@ fn song(track_id: &str, entry: Option<&Entry>, action: &str, excerpt: Option<&Re
         }
     }
     append(&row, &copy);
-    if entry.is_some() {
+    if let Some(entry) = entry {
         let preview = button("", "button editor-song-preview", "preview");
         preview.set_inner_html(cards::PLAY);
-        put(&preview, "data-preview-track", track_id);
+        put(&preview, "data-preview-track", &media(&entry.track));
         put(&preview, "data-title", title);
         append(&row, &preview);
     }
@@ -512,7 +508,9 @@ fn list_click(e: Event) {
         .map(|n| prop(&n, "data-track-id"))
         .unwrap_or_default();
     if action == "preview" {
-        preview(&key);
+        if let Some(track) = radio::track(&key) {
+            select_preview(track, true);
+        }
         return;
     }
     if prop(&control, "aria-disabled") == "true" {

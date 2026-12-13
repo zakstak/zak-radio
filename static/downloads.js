@@ -23,18 +23,22 @@ export function readDownloads() {
   return songs("readonly", (store) => store.getAll());
 }
 
+export function readDownload(id) {
+  return songs("readonly", (store) => store.get(id));
+}
+
 export function removeDownload(id) {
   return songs("readwrite", (store) => store.delete(id));
 }
 
-async function file(url, digest, timeout) {
+async function file(url, digest, signal) {
   if (!/^[a-f0-9]{64}$/.test(digest)) throw new Error("Missing digest");
   const bytes = digest.match(/../g).map((pair) => parseInt(pair, 16));
   const response = await fetch(url, {
     cache: "no-store",
     integrity: "sha256-" + btoa(String.fromCharCode(...bytes)),
     redirect: "error",
-    signal: AbortSignal.timeout(timeout),
+    signal,
   });
   if (response.status !== 200) throw new Error("Incomplete response");
   return response.blob();
@@ -42,12 +46,14 @@ async function file(url, digest, timeout) {
 
 export async function saveDownload(metadata, source, artwork) {
   const track = JSON.parse(metadata);
-  const audio = await file(source, track.audio_sha256, 120000);
+  const audio = await file(source, track.audio_sha256);
   if (audio.size !== track.audio_bytes || audio.type !== "audio/mpeg") {
     throw new Error("Invalid MP3");
   }
   const cover = artwork
-    ? await file(artwork, track.cover_sha256, 10000).catch(() => null)
+    ? await file(artwork, track.cover_sha256, AbortSignal.timeout(10000)).catch(
+        () => null,
+      )
     : null;
   const song = { metadata, audio, cover };
   await songs("readwrite", (store) => store.put(song, track.id));
@@ -57,6 +63,7 @@ export async function saveDownload(metadata, source, artwork) {
 // Register on the first download. A failed install must not leave the
 // download waiting forever on navigator.serviceWorker.ready.
 export async function prepareOffline() {
+  if ((await navigator.serviceWorker.getRegistration())?.active) return;
   const registration = await navigator.serviceWorker.register("/offline.js");
   if (registration.active) return;
   const worker = registration.installing || registration.waiting;

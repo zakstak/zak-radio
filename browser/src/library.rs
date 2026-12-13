@@ -450,8 +450,11 @@ impl Library {
     }
     // Keep private copies separate from the server index used by station
     // editors. Downloads remain playable even if the catalog changes.
+    fn browsing_downloads(&self) -> bool {
+        self.page.filter == "downloaded" || self.entries.is_empty()
+    }
     fn songs(&self) -> &[Entry] {
-        if self.page.filter == "downloaded" || self.entries.is_empty() {
+        if self.browsing_downloads() {
             &self.downloaded
         } else {
             &self.entries
@@ -514,13 +517,13 @@ pub fn preview_id() -> String {
 }
 
 fn preview(track_id: &str) {
-    select_preview(track_id, true);
+    if let Some(track) = lookup(track_id) {
+        select_preview(track, true);
+    }
 }
 
-fn select_preview(track_id: &str, play: bool) {
-    let Some(track) = lookup(track_id) else {
-        return;
-    };
+fn select_preview(track: Value, play: bool) {
+    let track_id = s(&track["id"]);
     if player::has_source(Owner::Library, &media(&track)) {
         if player::audio().paused() {
             spawn_local(async {
@@ -591,9 +594,10 @@ fn adjacent(delta: i32) -> Option<String> {
             return None;
         }
         let songs = lib.songs();
-        let at = hits
-            .iter()
-            .position(|&(i, _)| songs[i].id() == lib.current)?;
+        let at = hits.iter().position(|&(i, _)| {
+            songs[i].id() == lib.current
+                && player::has_source(Owner::Library, &media(&songs[i].track))
+        })?;
         let connected = radio::connected();
         (1..hits.len() as i32).find_map(|step| {
             let index = (at as i32 + step * delta).rem_euclid(hits.len() as i32) as usize;
@@ -605,8 +609,8 @@ fn adjacent(delta: i32) -> Option<String> {
 }
 
 pub fn step(delta: i32) {
-    if let Some(next) = adjacent(delta) {
-        select_preview(&next, !player::audio().paused());
+    if let Some(next) = adjacent(delta).and_then(|key| lookup(&key)) {
+        select_preview(next, !player::audio().paused());
     }
 }
 

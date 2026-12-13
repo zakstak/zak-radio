@@ -199,6 +199,7 @@ fn card(lib: &Library, entry: &Entry, hit: Match, index: usize, shelf: bool) -> 
         "",
     );
     put(&card, "data-track-id", entry.id());
+    put(&card, "data-source", &media(track));
     put(&card, "data-title", &entry.title);
     put(&card, "aria-labelledby", &heading_id);
     let art = art(track, "track-card-art");
@@ -633,7 +634,7 @@ pub(super) fn render(lib: &Library) {
     let total = results.hits.len();
     show(
         "librarySaveFilter",
-        total != 0 && narrowed && p.artist.is_empty(),
+        total != 0 && narrowed && p.artist.is_empty() && !lib.browsing_downloads(),
     );
     let previous = document().active_element().and_then(|e| {
         if !grid.contains(Some(&e)) {
@@ -691,11 +692,9 @@ pub(super) fn sync_playback() {
     if !active() && !is_open("stationEditorDialog") {
         return;
     }
-    let current = preview_id();
-    let owns = player::owner() == Owner::Library;
-    let playing = owns && !player::audio().paused();
+    let playing = !player::audio().paused();
     for card in all(&id("libraryView"), ".track-card[data-track-id]") {
-        let selected = owns && prop(&card, "data-track-id") == current;
+        let selected = player::has_source(Owner::Library, &prop(&card, "data-source"));
         class(&card, "is-current", selected);
         class(&card, "is-playing", selected && playing);
         if let Some(preview) = first(&card, ".track-card-preview") {
@@ -712,7 +711,8 @@ pub(super) fn sync_playback() {
         }
     }
     for preview in all(&id("stationEditor"), "[data-preview-track]") {
-        let selected = playing && prop(&preview, "data-preview-track") == current;
+        let selected =
+            playing && player::has_source(Owner::Library, &prop(&preview, "data-preview-track"));
         if prop(&preview, "aria-pressed") != selected.to_string() {
             preview.set_inner_html(if selected { PAUSE } else { PLAY });
             put(&preview, "aria-pressed", &selected.to_string());
@@ -730,7 +730,6 @@ pub(super) fn sync_playback() {
 pub(super) fn connectivity() {
     let offline = !radio::connected();
     show("libraryReconnect", offline);
-    let current = preview_id();
     for control in all(
         &id("libraryView"),
         "#newStation,#librarySaveFilter,[data-control=preview],[data-needs-server],[data-control=listen]",
@@ -741,8 +740,7 @@ pub(super) fn connectivity() {
                 .ok()
                 .flatten()
                 .is_some_and(|n| {
-                    n.has_attribute("data-downloaded")
-                        || player::owner() == Owner::Library && prop(&n, "data-track-id") == current
+                    n.has_attribute("data-downloaded") || n.class_list().contains("is-current")
                 });
         let disabled = offline && !local;
         flag(&control, "disabled", disabled);
@@ -891,17 +889,19 @@ fn song_menu(trigger: &Element, track: &Value) {
     if !artist.is_empty() {
         actions.push(("artist", format!("More by {artist}")));
     }
-    let station = radio::station();
-    let queue = stations::queue_target(&station);
-    if queue {
-        actions.extend([
-            ("play_next", "Play next".into()),
-            ("add_to_queue", "Add to queue".into()),
-        ]);
-    }
-    actions.push(("add", "Add to station".into()));
-    if !queue && !station.is_null() {
-        actions.push(("temporary", "Start a temporary station".into()));
+    if radio::track(s(&track["id"])).is_some_and(|t| t["audio_sha256"] == track["audio_sha256"]) {
+        let station = radio::station();
+        let queue = stations::queue_target(&station);
+        if queue {
+            actions.extend([
+                ("play_next", "Play next".into()),
+                ("add_to_queue", "Add to queue".into()),
+            ]);
+        }
+        actions.push(("add", "Add to station".into()));
+        if !queue && !station.is_null() {
+            actions.push(("temporary", "Start a temporary station".into()));
+        }
     }
     if !group.is_empty() && LIBRARY.with_borrow(|lib| lib.page.group != group) {
         actions.push(("collection", format!("More from {group}")));
