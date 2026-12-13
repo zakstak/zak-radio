@@ -141,3 +141,26 @@ test("Browse shows a catalog failure that arrives after opening the editor", asy
   await (await request.promise).fulfill({ status: 503 });
   await results.getByText("Couldn’t load the library.").waitFor();
 });
+
+test("failed refresh keeps focus on already loaded songs", async (t) => {
+  const { base } = await start(t);
+  const page = await openPage(t);
+  const stream = Promise.withResolvers();
+  await page.route("**/api/station/events?*", (route) => stream.resolve(route));
+  await page.goto(base + "/library");
+  await page.locator("#newStation").click();
+  await page.getByRole("button", { name: "Hand-picked station" }).click();
+  const add = page.getByRole("button", { name: "Add Aurora" });
+  await add.focus();
+  await page.route("**/api/tracks", (route) => route.fulfill({ status: 503 }));
+  // The station poll follows completion of the catalog refresh.
+  const poll = page.waitForRequest("**/api/station?*");
+  await (
+    await stream.promise
+  ).fulfill({
+    contentType: "text/event-stream",
+    body: "event: catalog\ndata: {}\n\n",
+  });
+  await poll;
+  assert.ok(await add.evaluate((button) => button === document.activeElement));
+});

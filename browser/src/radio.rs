@@ -240,8 +240,11 @@ async fn catalog() {
             c.stats = data["track_stats_revision"].as_u64().unwrap_or_default();
             c.generation += 1;
             c.failed = false;
-        } else if !c.failed {
-            c.generation += 1;
+        } else {
+            // Only an initial failure replaces the editor's loading state.
+            if c.tracks.is_empty() && !c.failed {
+                c.generation += 1;
+            }
             c.failed = true;
         }
         if let Some(snapshot) = c.pending_stats.take() {
