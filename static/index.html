@@ -42,7 +42,7 @@
       type="font/woff2"
       crossorigin
     />
-    <link rel="stylesheet" href="/static/styles.css?v=31" />
+    <link rel="stylesheet" href="/static/styles.css?v=32" />
     <link rel="stylesheet" href="/static/signal-stack.css?v=3" />
   </head>
   <body>
@@ -1749,9 +1749,19 @@
             Close
           </button>
         </div>
-        <p id="queueDetailsMeta"></p>
-        <p id="queueDetailsDescription" class="prompt-copy"></p>
+        <dl id="queueDetailsFacts" class="track-facts"></dl>
+        <p id="queueDetailsNotes" class="prompt-copy" hidden></p>
+        <div id="queueDetailsText"></div>
         <a id="queueDetailsDownload" class="button" download>Download song</a>
+        <button
+          id="stationEditorAddSong"
+          class="button is-primary"
+          type="button"
+          data-lib="add"
+          hidden
+        >
+          Add to station
+        </button>
       </div>
     </dialog>
 
@@ -2091,7 +2101,7 @@
           <div class="library-sheet-head">
             <h2 id="newStationTitle" class="sheet-title">New station</h2>
             <p id="newStationLede" class="library-sheet-lede">
-              What kind of station do you want to make?
+              How should your station choose songs?
             </p>
           </div>
           <button
@@ -2116,28 +2126,6 @@
           <li class="station-kind">
             <span class="station-kind-mark" aria-hidden="true">
               <svg viewBox="0 0 24 24">
-                <circle cx="12" cy="12" r="8"></circle>
-                <path d="M12 8v4l2.5 2.5"></path>
-              </svg>
-            </span>
-            <div class="station-kind-copy">
-              <button
-                type="button"
-                data-station-kind="temporary"
-                aria-describedby="stationKindTemporary"
-              >
-                Temporary station
-              </button>
-              <p id="stationKindTemporary">
-                Queue songs as you go with Play next and Add to queue. It ends
-                24 hours after you last use it. People you share it with can
-                listen but can’t change it.
-              </p>
-            </div>
-          </li>
-          <li class="station-kind">
-            <span class="station-kind-mark" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
                 <path d="M9 6.5h11M9 12h11M9 17.5h11"></path>
                 <path d="m3.5 12 1.5 1.5L7.5 10"></path>
               </svg>
@@ -2151,7 +2139,7 @@
                 Hand-picked station
               </button>
               <p id="stationKindList">
-                Choose exactly which songs play. Saved until you delete it.
+                Choose and save your own list of songs.
               </p>
             </div>
           </li>
@@ -2170,8 +2158,29 @@
                 Filter station
               </button>
               <p id="stationKindFilter">
-                Plays every song that matches a search or filter, including
-                songs added later. Saved until you delete it.
+                Save a search or filter. New songs join automatically when they
+                match.
+              </p>
+            </div>
+          </li>
+          <li class="station-kind">
+            <span class="station-kind-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="8"></circle>
+                <path d="M12 8v4l2.5 2.5"></path>
+              </svg>
+            </span>
+            <div class="station-kind-copy">
+              <button
+                type="button"
+                data-station-kind="temporary"
+                aria-describedby="stationKindTemporary"
+              >
+                Start a temporary station
+              </button>
+              <p id="stationKindTemporary">
+                Start playing now and queue songs as you go. It expires after 24
+                hours of inactivity.
               </p>
             </div>
           </li>
@@ -2192,7 +2201,7 @@
       <form id="stationEditor" class="sheet-body" novalidate>
         <div class="station-sheet-head">
           <div class="library-sheet-head">
-            <p id="stationEditorKind" class="section-label">Station</p>
+            <p id="stationEditorKind" class="section-label" hidden>Station</p>
             <h2 id="stationEditorTitle" class="sheet-title" tabindex="-1">
               New station
             </h2>
@@ -2253,7 +2262,7 @@
           ></p>
           <ul
             id="stationEditorPreview"
-            class="editor-preview"
+            class="editor-songs"
             aria-label="Songs it would play"
             hidden
           ></ul>
@@ -2270,33 +2279,50 @@
         <section
           id="stationEditorList"
           class="library-editor-group"
-          aria-labelledby="stationEditorSongsTitle"
+          aria-label="Station songs"
         >
-          <h3 id="stationEditorSongsTitle" class="programming-label">
-            Songs <span id="stationEditorSongCount" class="tabular"></span>
-          </h3>
-          <label class="search-field editor-search"
-            ><span class="sr-only">Find songs to add</span
-            ><svg aria-hidden="true" viewBox="0 0 24 24">
-              <circle cx="11" cy="11" r="6.5"></circle>
-              <path d="m16 16 4 4"></path></svg
-            ><input
-              id="stationEditorSearch"
-              type="search"
-              placeholder="Find songs to add"
-              autocomplete="off"
-              spellcheck="false"
-          /></label>
-          <ul
-            id="stationEditorResults"
-            class="editor-songs editor-results"
-            aria-label="Songs to add"
-            hidden
-          ></ul>
+          <div class="view-switch editor-views" role="group" aria-label="Songs">
+            <button
+              id="stationEditorBrowse"
+              type="button"
+              aria-controls="stationEditorCatalog"
+              aria-pressed="true"
+            >
+              Browse songs
+            </button>
+            <button
+              id="stationEditorSelected"
+              type="button"
+              aria-controls="stationEditorMembers"
+              aria-pressed="false"
+            >
+              Selected <span id="stationEditorSongCount" class="tabular"></span>
+            </button>
+          </div>
+          <div id="stationEditorCatalog">
+            <label class="search-field editor-search"
+              ><span class="sr-only">Find songs to add</span
+              ><svg aria-hidden="true" viewBox="0 0 24 24">
+                <circle cx="11" cy="11" r="6.5"></circle>
+                <path d="m16 16 4 4"></path></svg
+              ><input
+                id="stationEditorSearch"
+                type="search"
+                placeholder="Search titles, artists or lyrics"
+                autocomplete="off"
+                spellcheck="false"
+            /></label>
+            <ul
+              id="stationEditorResults"
+              class="editor-songs"
+              aria-label="Library songs"
+            ></ul>
+          </div>
           <ol
             id="stationEditorMembers"
-            class="editor-songs editor-members"
-            aria-labelledby="stationEditorSongsTitle"
+            class="editor-songs"
+            aria-labelledby="stationEditorSelected"
+            hidden
           ></ol>
         </section>
         <!-- Sharing is occasional; it waits behind its heading so the
