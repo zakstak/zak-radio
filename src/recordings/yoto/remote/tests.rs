@@ -210,7 +210,7 @@ async fn only_dad_and_its_owner_can_start_and_tickets_are_single_use() {
     let u = Url::parse(data["url"].as_str().unwrap()).unwrap();
     assert_eq!(u.origin().ascii_serialization(), LOGIN);
     let args: HashMap<_, _> = u.query_pairs().collect();
-    assert_eq!(args["response_mode"], "fragment");
+    assert_eq!(args["response_mode"], "query");
     assert_eq!(args["code_challenge_method"], "S256");
     assert!(!args["scope"].contains("offline_access"));
     assert!(!u.as_str().contains(data["ticket"].as_str().unwrap()));
