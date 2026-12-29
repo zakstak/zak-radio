@@ -75,6 +75,7 @@ test("On demand reviews, retries and exports MP3s without sending them to Radio"
     const tracks = page.locator("#recordingTracks li");
     await tracks.nth(2).waitFor();
     assert.equal(sent, 4);
+    assert.equal(await page.locator("#recordingStatus").textContent(), "");
     assert.equal(await page.locator("audio").count(), 1);
     assert.ok(
       await page.evaluate(() => !document.querySelector("#audio").paused),

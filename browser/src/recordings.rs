@@ -616,6 +616,7 @@ fn save(rotate: Option<String>) {
         };
         STATE.with_borrow_mut(|s| s.busy = false);
         show(PROGRESS, false);
+        text("recordingStatus", "");
         render();
         match result {
             Ok(()) => notify(if resetting {
