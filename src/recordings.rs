@@ -1,5 +1,6 @@
 //! Private, on-demand audio has no station, catalog or song-upload API.
 mod storage;
+pub(crate) mod yoto;
 
 use crate::{
     App,
@@ -31,6 +32,8 @@ struct Playlist {
     name: String,
     revision: u64,
     tracks: Vec<Recording>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    yoto: Option<yoto::Binding>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct Recording {
@@ -45,6 +48,7 @@ struct Recording {
 }
 
 pub fn routes(route: &mut laravel::routing::Router) {
+    yoto::routes(route);
     route.get("/api/recordings", list);
     route.patch("/api/recordings", edit);
     route
@@ -103,7 +107,8 @@ impl Playlist {
                 })
             })
             .collect();
-        json!({"id":self.id,"name":self.name,"revision":self.revision,"tracks":tracks})
+        json!({"id":self.id,"name":self.name,"revision":self.revision,"tracks":tracks,
+            "yoto":app.yoto.status(self)})
     }
 }
 async fn list(Extension(app): Extension<App>, Owner(owner): Owner) -> Response {
@@ -191,6 +196,7 @@ async fn add(
                 name,
                 revision: 0,
                 tracks: vec![],
+                yoto: None,
             });
             data.playlists.last_mut().unwrap()
         };

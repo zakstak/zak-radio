@@ -226,6 +226,9 @@ fn inspect(config: &Config, peer: IpAddr, req: &Request) -> api::Result<(Client,
         .to_ascii_lowercase();
     let reject_origin = || Error::new(StatusCode::FORBIDDEN, "cross-origin request forbidden");
     if matches!(site.as_str(), "cross-site" | "same-site")
+        // OAuth returns only to the SSO-protected shell. The PKCE code
+        // travels in the fragment, never in the request target.
+        && !(method == Method::GET && path == "/recordings/yoto" && req.uri().query().is_none())
         && !(read && matches!(path, "/ai.json" | "/.well-known/ai.json" | "/live"))
     {
         return Err(reject_origin());

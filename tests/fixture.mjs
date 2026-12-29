@@ -85,6 +85,7 @@ export async function start(
     assets = process.env.RADIO_STATIC || "static",
     archive,
     recordingLan,
+    allowedOrigins,
   } = {},
 ) {
   const reservation = createServer().listen(0, "127.0.0.1");
@@ -110,6 +111,11 @@ export async function start(
         ZAK_RADIO_ARCHIVE: archive,
         ZAK_RADIO_STATIC: assets,
         ZAK_RADIO_RECORDING_LAN: recordingLan,
+        ZAK_RADIO_ALLOWED_ORIGINS: allowedOrigins,
+        ZAK_RADIO_ALLOWED_HOSTS: allowedOrigins
+          ? "loopback," + new URL(allowedOrigins).host
+          : undefined,
+        ZAK_RADIO_TRUSTED_INGRESS: "127.0.0.1",
       },
       stdio: "inherit",
     },

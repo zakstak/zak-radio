@@ -8,6 +8,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -73,6 +74,15 @@ test("the packaged binary can migrate, snapshot, restore and reject a modified b
   assert.equal(saved.status, 201);
   const track = (await saved.json()).tracks[0];
   await service.stop();
+  writeFileSync(
+    join(source, "recordings/yoto.json"),
+    JSON.stringify({
+      playlist: "a".repeat(32),
+      origin: "https://music.example.test",
+      client_id: "fixture-client",
+    }),
+    { mode: 0o600 },
+  );
   assert.equal(
     readdirSync(source).filter((f) =>
       f.startsWith("station.sqlite3.schema-v18-"),
@@ -120,6 +130,10 @@ test("the packaged binary can migrate, snapshot, restore and reject a modified b
   assert.deepEqual(
     readFileSync(join(restored, "recordings/playlists.json")),
     readFileSync(join(source, "recordings/playlists.json")),
+  );
+  assert.deepEqual(
+    readFileSync(join(restored, "recordings/yoto.json")),
+    readFileSync(join(source, "recordings/yoto.json")),
   );
   const media = join(restored, "recordings", track.id.slice(2) + ".mp3");
   assert.deepEqual(readFileSync(media), tone);

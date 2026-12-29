@@ -101,24 +101,25 @@ retained volume. Pyre owns the LAN, DNS, TLS and gateway changes. Publishing the
 app and activating the gateway are separate operations. Keep the current gateway
 and card unchanged until their respective rollouts are authorized.
 
-1. Confirm the actual device subnet and the address nginx sees. The candidate
-   gateway allows only `192.168.4.0/22`, the home route observed from Forge.
-   Verify this includes the player and excludes guest, public and forwarded
-   traffic. Reject a shared proxy or NAT that hides the client. Keep the private
-   listener, firewall, DNS and certificate chain. Never open a public port, add
-   a blanket SSO exception or trust a client-supplied address.
+1. Follow Pyre’s `docs/music-private-stream.md`. The sample subnet in the
+   producer configuration is for isolated tests. Render the gateway with the
+   verified, reserved player address (/32). Confirm what nginx sees and exclude
+   guest, public and forwarded traffic. Reject a shared proxy or NAT that hides
+   the player. Keep the private listener, firewall, DNS and certificate chain.
+   Never open a public port, add a blanket SSO exception or trust a
+   client-supplied address.
 2. Run `scripts/test-song-upload-gateway.sh`. It substitutes isolated loopback
    addresses and checks allowed and denied sources, forged headers, sign-in,
    path shape, method restrictions, forwarding and log redaction. Run `npm test`
    for application and browser coverage. Rehearse backup and restore with
    `npm run test:recovery -- PACKAGE_DIRECTORY`.
-3. Add `--recording-lan 192.168.4.0/22` and
+3. Add `--recording-lan "$verified_player_ipv4/32"` and
    `--upload-identity-header X-Zakstak-Authenticated-User` to the routed package
-   command above, preserving exact live ingress peers and the lyrics bundle.
-   Match any owner-approved subnet correction in both configurations. The server
-   option also accepts `ZAK_RADIO_RECORDING_LAN`. It requires one private IPv4
-   prefix of /16 or narrower. Omitting it disables link reads and export.
-   Management and preview always require trusted SSO.
+   command above, preserving exact live ingress peers and the lyrics bundle. Use
+   the same reservation in both configurations. The server option also accepts
+   `ZAK_RADIO_RECORDING_LAN`. It requires one private IPv4 prefix of /16 or
+   narrower. Omitting it disables link reads and export. Management and preview
+   always require trusted SSO.
 4. Use the backup, publication and nginx activation procedures above. Confirm
    the gateway overwrites identity on the authenticated routes and sends only
    canonical, query-free `GET` or `HEAD` requests for one 256-bit link through
@@ -127,34 +128,89 @@ and card unchanged until their respective rollouts are authorized.
    and range headers. Kiln must preserve those headers. External requests to the
    internal path must return 404. Keep request URLs, headers, response bodies
    and exports out of diagnostics, access logs and caches.
-5. Start with a disposable MP3. From the device LAN without cookies or auth
-   headers, verify trusted HTTPS and DNS, HEAD length, full GET byte equality,
-   `audio/mpeg`, resume with `Range: bytes=100-` (206), and a range past EOF
-   (416 with the complete size). Check denial from outside that LAN. Reset the
-   test link and verify the old one returns 404. Recheck signed-out management
-   redirects, signed-in preview, normal Radio and health. On failure, close the
-   exception first and restore the preserved gateway. Keep the retained volume
-   and use the qualified previous package if needed. A pre-feature binary cannot
-   enforce the private digest exclusion. Suspend song uploads during such a
-   rollback.
+5. Start with a disposable MP3. From the admitted test peer without cookies or
+   auth headers, verify trusted HTTPS and DNS, HEAD length, full GET byte
+   equality, `audio/mpeg`, resume with `Range: bytes=100-` (206), and a range
+   past EOF (416 with the complete size). Check denial from outside that LAN.
+   Reset the test link and verify the old one returns 404. Recheck signed-out
+   management redirects, signed-in preview, normal Radio and health. On failure,
+   close the exception first and restore the preserved gateway. Keep the
+   retained volume and use the qualified previous package if needed. A
+   pre-feature binary cannot enforce the private digest exclusion. Suspend song
+   uploads during such a rollback.
 
-### Moving a linked audio card after approval
+### Enable Dad sync after approval
 
-Use **On demand** to import the original files privately in numbered order.
-Compare each stream with its original from the home network. Do not place
-recordings, artwork, private URLs, card IDs or authorization data in the
-repository, test fixtures, shell history or release package.
+The Music owner enables this optional integration for one existing local
+playlist. The operator must first verify home streaming above. A player can
+stream only while it can reach the home service. The browser checks one byte
+range per recording through the owner’s signed-in preview before a write. This
+checks the source files only. Verify anonymous streaming separately from the
+reserved player. Never add a browser or a shared gateway to its allowlist.
 
-Use supported Yoto Developer API access with fresh authorization. Read the
-existing private playlist again, retain a secure rollback copy and match the
-chapter order, titles, cover and display icons. Stop on any unexpected change.
-Update only the stream URLs in that playlist, preserving its ID, `type: stream`
-and `format: mp3`. Never upload audio to Yoto, create another playlist or relink
-the card. Read back and compare the metadata. Test the physical card with the
-workstation server and phone off, including a chapter change and a resume.
-Restore the saved metadata if validation fails and recheck the prior source's
-availability. Streaming requires the home network and the always-on service.
-Offline downloads are unverified.
+1. Sign in to Zak Radio, create **Dad** in On demand, and import the numbered
+   MP3s. Check titles, order, home links, and SSO with disposable data before
+   using private content. Keep all real audio and art outside the checkout,
+   package, logs and test fixtures.
+2. Register the exact Music HTTPS origin plus `/recordings/yoto` as an allowed
+   callback for the public Yoto developer app. Keep the existing callbacks. Use
+   [authorization code with PKCE](https://yoto.dev/authentication/browser-auth).
+   No client secret, refresh token, device permission or permanent API key is
+   required. The Music process needs DNS and outbound HTTPS to
+   `login.yotoplay.com` and `api.yotoplay.com`. Follow Pyre and Kiln owner
+   procedures for approved changes. Keep SSO on the callback and all sync
+   routes. The reviewed gateway allows a larger multipart body on the sync
+   endpoint for optional images. Rehearse with
+   `scripts/test-song-upload-gateway.sh`.
+3. Back up the volume and follow the Music owner's stopped-volume procedure. In
+   the private recording index, identify the authorized user's **local**
+   playlist ID. Never use a Yoto card ID, an owner hash or a track link here.
+   With the service stopped, place a service-owned, mode 0600 file at
+   `recordings/yoto.json` in the retained volume. Use this shape with actual
+   values supplied privately.
+
+   ```json
+   {
+     "playlist": "<32 lowercase hexadecimal characters>",
+     "client_id": "<public Yoto app client ID>",
+     "origin": "https://music.example.test"
+   }
+   ```
+
+   The origin must exactly match a configured HTTPS origin without a trailing
+   slash. The service reads the file at startup. Missing or invalid settings
+   disable sync. Confirm that only the designated owner and playlist get the
+   button and another signed-in account cannot start a sync.
+
+4. On the home LAN choose **Sync to Yoto**, sign in and review the order. Choose
+   the portrait JPEG and the matching icon for each chapter on the first sync.
+   Confirm **Create Dad** only after verifying there is no existing Dad on that
+   account. Yoto receives titles, stream links, timing, sizes and chosen
+   artwork. The MP3s stay on the home host. Readback verifies the ordered stream
+   metadata and artwork. Once verified, link the new private playlist to a
+   user-selected card once in Yoto. Test playback on the Mini with the phone and
+   workstation off, including chapter changes and resume.
+5. Add or edit tracks locally, then use **Sync to Yoto** and **Update Dad**. The
+   same Yoto playlist ID is reused. Blank image selections keep the existing
+   cover and chapter icons. If a link is revoked, sync again to replace it. A
+   local edit alone never publishes anything.
+
+If a write was interrupted, **Check Dad** reads the remote state without
+publishing. Repeat sync after a successful check to apply outstanding edits. A
+missing bound playlist, a pre-existing unbound Dad or conflicting remote edits
+stop the operation. An unresolved first create stays blocked until the owner
+reconciles the remote account and retained index. Do not blindly retry creation,
+repoint an ID, or restore a stale index. A backup restore can roll back link
+revocations and binding history. Disable sync while reconciling. To turn the
+integration off, remove the optional configuration from the stopped volume,
+preserve the recording index and restart **the same binary** under owner
+control. After the first journal entry, the preceding On demand binary cannot
+round-trip the binding. It refuses all recording writes including uploads and
+link rotation. Close the stream route before such a rollback and keep it closed
+until a compatible binary can revoke links. Never strip the binding or replace
+the index with an older copy to work around this. Revoke the app grant in Yoto
+if needed. This leaves the playlist and previously shared links intact. Disable
+the gateway exception to stop all streaming.
 
 ## November 6, 2026 release checkpoint
 

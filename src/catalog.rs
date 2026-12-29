@@ -153,6 +153,7 @@ fn serialize_seconds<S: serde::Serializer>(v: &f64, s: S) -> std::result::Result
     }
 }
 
+#[cfg_attr(test, derive(Default))]
 pub struct Catalog {
     pub tracks: Vec<Track>,
     pub index: HashMap<String, usize>,

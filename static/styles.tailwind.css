@@ -7619,3 +7619,54 @@ html
     padding-inline: 9px;
   }
 }
+
+/* Only a configured Dad playlist has four actions. */
+@media (max-width: 639px) {
+  .recording-tools:has(#recordingSync:not([hidden])) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+#yotoSheet .sheet-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+#yotoArt {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+#yotoArt legend {
+  margin-bottom: 8px;
+}
+#yotoImages > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding-block: 8px;
+  border-top: 1px solid var(--zs-line);
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+#yotoImages .button {
+  position: relative;
+  overflow: hidden;
+}
+#yotoImages .button:focus-within {
+  outline: 2px solid var(--zs-signal-readable);
+}
+#yotoImages input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+#yotoProgress {
+  width: 100%;
+  accent-color: var(--zs-signal);
+}
+#yotoSheet p:empty {
+  display: none;
+}

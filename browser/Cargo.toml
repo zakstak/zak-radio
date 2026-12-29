@@ -90,6 +90,8 @@ features = [
   "ProgressEvent",
   "Request",
   "RequestInit",
+  "RequestCredentials",
+  "RequestRedirect",
   "RequestMode",
   "ResizeObserver",
   "ResizeObserverBoxOptions",
