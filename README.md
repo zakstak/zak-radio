@@ -89,6 +89,14 @@ access. Identical files cannot be added to both collections. Home links are
 disabled until the gateway and server have a matching
 [LAN configuration](docs/deployment.md#private-home-streaming).
 
+### Folio on Android
+
+Open `/recordings?folio=1` for On demand without the music navigation. The
+playlist picker starts on the configured Dad playlist when available. The same
+owner sign-in, permissions and explicit sync confirmation apply. The Yoto round
+trip returns to this view in the same tab. Open `/recordings` normally for the
+full site.
+
 ### Sync Dad to Yoto
 
 After [one-time setup](docs/deployment.md#enable-dad-sync-after-approval), open

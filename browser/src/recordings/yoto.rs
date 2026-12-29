@@ -4,6 +4,7 @@ use wasm_bindgen::JsValue;
 use web_sys::{RequestCredentials, RequestInit, RequestRedirect, Response, UrlSearchParams};
 
 const LOGIN: &str = "dad-yoto-login";
+const FOLIO: &str = "dad-yoto-folio";
 const SHEET: &str = "yotoSheet";
 const EXPIRED: &str = "Sign in to Yoto again to sync Dad.";
 #[derive(Deserialize)]
@@ -20,10 +21,23 @@ thread_local! {
 pub(super) fn init() {
     if window().location().pathname().as_deref() == Ok("/recordings/yoto") {
         let query = window().location().search().unwrap_or_default();
+        let folio = window()
+            .session_storage()
+            .ok()
+            .flatten()
+            .is_some_and(|storage| {
+                let value = storage.get_item(FOLIO).ok().flatten();
+                let _ = storage.remove_item(FOLIO);
+                value.is_some()
+            });
         let _ = window().history().unwrap().replace_state_with_url(
             &JsValue::NULL,
             "",
-            Some("/recordings"),
+            Some(if folio {
+                "/recordings?folio=1"
+            } else {
+                "/recordings"
+            }),
         );
         let params = UrlSearchParams::new_with_str(&query).unwrap();
         let ticket = window()
@@ -66,11 +80,14 @@ pub(super) fn init() {
             };
             let url = string(&data["url"]);
             if !url.starts_with("https://login.yotoplay.com/authorize?")
-                || !window()
-                    .session_storage()
-                    .ok()
-                    .flatten()
-                    .is_some_and(|s| s.set_item(LOGIN, string(&data["ticket"])).is_ok())
+                || !window().session_storage().ok().flatten().is_some_and(|s| {
+                    let mode = if router::folio() {
+                        s.set_item(FOLIO, "1")
+                    } else {
+                        s.remove_item(FOLIO)
+                    };
+                    mode.is_ok() && s.set_item(LOGIN, string(&data["ticket"])).is_ok()
+                })
                 || window().location().assign(url).is_err()
             {
                 notify("Allow session storage to sign in to Yoto.")

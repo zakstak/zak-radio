@@ -86,7 +86,8 @@ test("Dad sync on phone and desktop reviews art, checks owner-only previews and 
     executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
   });
   t.after(() => browser.close());
-  for (const width of [390, 1280]) {
+  for (const [width, folio] of [[390, false], [1280, false], [360, true]]) {
+    const entry = base + (folio ? "/recordings?folio=1" : "/recordings");
     const p = await browser.newPage({
       viewport: { width, height: 844 },
       isMobile: width < 600,
@@ -113,6 +114,13 @@ test("Dad sync on phone and desktop reviews art, checks owner-only previews and 
       r.fulfill({
         json: {
           playlists: [
+            ...(folio ? [{
+              id: "b".repeat(32),
+              name: "Other",
+              revision: 1,
+              tracks: [],
+              yoto: null,
+            }] : []),
             {
               id: playlist,
               name: "Dad",
@@ -198,13 +206,22 @@ test("Dad sync on phone and desktop reviews art, checks owner-only previews and 
       }
       return r.fulfill({ json: { result: "created" } });
     });
-    await p.goto(base + "/recordings");
+    await p.goto(entry);
     await p.locator("#recordingSync").waitFor();
+    assert.equal(await p.locator(".app-rail").isVisible(), !folio);
+    if (folio) {
+      assert.equal(await p.locator("#recordingList").inputValue(), playlist);
+      await p.selectOption("#recordingList", { label: "Other" });
+      assert.equal(await p.locator("#recordingSync").isVisible(), false);
+      await p.selectOption("#recordingList", playlist);
+    }
     await p.locator("#recordingSync").click();
     await p.getByText("Allow").click();
     await p.locator("#yotoSheet").waitFor();
     assert.ok(returned);
-    assert.equal(p.url(), base + "/recordings");
+    assert.equal(p.url(), entry);
+    assert.equal(await p.locator(".app-rail").isVisible(), !folio);
+    assert.equal(await p.evaluate(() => sessionStorage.getItem("dad-yoto-folio")), null);
     assert.equal(
       await p.evaluate(() => sessionStorage.getItem("dad-yoto-login")),
       null,
