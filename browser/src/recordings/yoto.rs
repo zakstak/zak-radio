@@ -19,13 +19,13 @@ thread_local! {
 
 pub(super) fn init() {
     if window().location().pathname().as_deref() == Ok("/recordings/yoto") {
-        let hash = window().location().hash().unwrap_or_default();
+        let query = window().location().search().unwrap_or_default();
         let _ = window().history().unwrap().replace_state_with_url(
             &JsValue::NULL,
             "",
             Some("/recordings"),
         );
-        let params = UrlSearchParams::new_with_str(hash.trim_start_matches('#')).unwrap();
+        let params = UrlSearchParams::new_with_str(&query).unwrap();
         let ticket = window()
             .session_storage()
             .ok()

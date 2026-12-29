@@ -222,7 +222,7 @@ async fn start(
             ("client_id", s.client_id.as_str()),
             ("audience", API),
             ("response_type", "code"),
-            ("response_mode", "fragment"),
+            ("response_mode", "query"),
             ("redirect_uri", &format!("{}/recordings/yoto", s.origin)),
             (
                 "scope",

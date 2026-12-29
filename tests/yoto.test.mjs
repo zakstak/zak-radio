@@ -63,7 +63,21 @@ test("Yoto sync is dormant until configured and scoped to one Dad playlist", asy
   assert.equal((await call({ id: "b".repeat(32) })).status, 409);
   assert.equal((await call({ cardId: "foreign" })).status, 400);
   assert.equal((await call({ revision: 2 })).status, 409);
-  assert.equal((await call({})).status, 200);
+  const startReply = await call({});
+  assert.equal(startReply.status, 200);
+  const login = new URL((await startReply.json()).url);
+  assert.equal(login.searchParams.get("response_mode"), "query");
+  assert.equal(login.searchParams.get("code_challenge_method"), "S256");
+  const headers = { "Sec-Fetch-Site": "cross-site" };
+  const callback = server.base + "/recordings/yoto?code=fixture&state=test";
+  const page = await fetch(callback, { headers });
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get("cache-control"), "no-store");
+  assert.equal(page.headers.get("referrer-policy"), "no-referrer");
+  for (const url of [callback, server.base + endpoint + "return"]) {
+    const denied = await fetch(url, { method: "POST", headers });
+    assert.equal(denied.status, 403);
+  }
 });
 
 test("Dad sync on phone and desktop reviews art, checks owner-only previews and only submits after confirmation", async (t) => {
@@ -122,7 +136,7 @@ test("Dad sync on phone and desktop reviews art, checks owner-only previews and 
         body:
           '<a href="' +
           base +
-          '/recordings/yoto#code=one-use&state=example">Allow</a>',
+          '/recordings/yoto?code=one-use&state=example">Allow</a>',
       }),
     );
     await p.route("**" + endpoint + "return", (r) => {

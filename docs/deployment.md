@@ -155,13 +155,15 @@ reserved player. Never add a browser or a shared gateway to its allowlist.
 2. Register the exact Music HTTPS origin plus `/recordings/yoto` as an allowed
    callback for the public Yoto developer app. Keep the existing callbacks. Use
    [authorization code with PKCE](https://yoto.dev/authentication/browser-auth).
-   No client secret, refresh token, device permission or permanent API key is
-   required. The Music process needs DNS and outbound HTTPS to
-   `login.yotoplay.com` and `api.yotoplay.com`. Follow Pyre and Kiln owner
-   procedures for approved changes. Keep SSO on the callback and all sync
-   routes. The reviewed gateway allows a larger multipart body on the sync
-   endpoint for optional images. Rehearse with
-   `scripts/test-song-upload-gateway.sh`.
+   Yoto returns the authorization code in the callback query. Keep request
+   logging disabled for this route. The page clears the query from browser
+   history before exchanging the code and sends no referrer. No client secret,
+   refresh token, device permission or permanent API key is required. The Music
+   process needs DNS and outbound HTTPS to `login.yotoplay.com` and
+   `api.yotoplay.com`. Follow Pyre and Kiln owner procedures for approved
+   changes. Keep SSO on the callback and all sync routes. The reviewed gateway
+   allows a larger multipart body on the sync endpoint for optional images.
+   Rehearse with `scripts/test-song-upload-gateway.sh`.
 3. Back up the volume and follow the Music owner's stopped-volume procedure. In
    the private recording index, identify the authorized user's **local**
    playlist ID. Never use a Yoto card ID, an owner hash or a track link here.
