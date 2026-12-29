@@ -7497,6 +7497,16 @@ html
   padding: 0;
   margin-inline: 0;
 }
+.recording-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+#recordingTracks .recording-art {
+  image-rendering: pixelated;
+  padding: 8px;
+}
 #recordingTracks .track-card-art {
   cursor: default;
 }

@@ -98,10 +98,12 @@ the tracks, optionally select a cover and 16 × 16 PNG chapter icons, then choos
 
 To add more books, choose **Add MP3s** on Dad and save the new tracks. Choose
 **Sync to Yoto → Update Dad** to send the revised order, titles and home links
-to the same Yoto playlist. Leave artwork blank to keep it. Only the configured
-Dad playlist has this button. The player needs access to your home network. The
-sync sends metadata and selected artwork to Yoto and keeps the audio on Zak
-Radio.
+to the same Yoto playlist. Leave artwork blank to keep it. After Yoto confirms
+the update, On demand displays the uploaded chapter icons and a thumbnail of the
+cover. To display older artwork locally, select those files once during sync.
+Only the configured Dad playlist has this button. The player needs access to
+your home network. The sync sends metadata and selected artwork to Yoto and
+keeps the audio on Zak Radio.
 
 ## Add songs
 

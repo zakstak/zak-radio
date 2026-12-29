@@ -103,11 +103,13 @@ impl Playlist {
             .map(|t| {
                 json!({
                     "id":t.id,"title":t.title,"seconds":t.seconds,
+                    "icon":self.yoto.as_ref().and_then(|b| b.icon(&t.id)),
                     "path":app.config.recording_lan.map(|_|format!("/listen/{}.mp3",t.link))
                 })
             })
             .collect();
         json!({"id":self.id,"name":self.name,"revision":self.revision,"tracks":tracks,
+            "cover":self.yoto.as_ref().and_then(yoto::Binding::cover),
             "yoto":app.yoto.status(self)})
     }
 }
