@@ -104,6 +104,8 @@ test("Dad sync on phone and desktop reviews art, checks owner-only previews and 
         path: "/listen/" + String(i + 1).repeat(64) + ".mp3",
       }),
     );
+    const pixel = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAAA1BMVEX/h8TxKQESAAAADUlEQVQY02NgGAXIAAABEAAB7JfjegAAAABJRU5ErkJggg==";
+    const cover = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCAAQABADAREAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAj/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFgEBAQEAAAAAAAAAAAAAAAAAAAUI/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AoVbaTAAAf//Z";
     let writes = 0,
       reads = 0,
       returned = false;
@@ -115,7 +117,11 @@ test("Dad sync on phone and desktop reviews art, checks owner-only previews and 
               id: playlist,
               name: "Dad",
               revision: 3,
-              tracks,
+              cover: writes ? cover : null,
+              tracks: tracks.map((t, i) => ({
+                ...t,
+                icon: writes && i === 0 ? pixel : null,
+              })),
               yoto: writes ? "update" : "create",
             },
           ],
@@ -227,6 +233,13 @@ test("Dad sync on phone and desktop reviews art, checks owner-only previews and 
       .locator("#toast")
       .getByText(/Dad created/)
       .waitFor();
+    const icon = p.locator("#recordingTracks .recording-art");
+    await icon.waitFor();
+    assert.equal(await icon.evaluate((el) => getComputedStyle(el).imageRendering), "pixelated");
+    assert.equal(await icon.getAttribute("src"), "data:image/png;base64," + pixel);
+    assert.equal(await p.locator("#recordingCover img").getAttribute("src"), "data:image/jpeg;base64," + cover);
+    assert.equal(await p.locator("#recordingTracks .track-cover-fallback").count(), 2);
+    await p.locator("img.recording-art").evaluateAll((images) => Promise.all(images.map((image) => image.decode())));
     assert.equal(reads, 4);
     assert.equal(writes, 1);
     await p.locator("#recordingSync").click();

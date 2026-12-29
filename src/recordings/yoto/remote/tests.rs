@@ -10,6 +10,14 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 
 const ORIGIN: &str = "https://radio.example.test";
 
+fn fixture_image(format: image::ImageFormat) -> Vec<u8> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(16, 16)
+        .write_to(&mut out, format)
+        .unwrap();
+    out.into_inner()
+}
+
 fn recording(i: u8) -> Recording {
     Recording {
         id: format!("r:{i:02}{}", "0".repeat(30)),
@@ -102,14 +110,14 @@ async fn provider(state: Arc<Provider>) -> Yoto {
         .route(
             "/media/coverImage/user/me/upload",
             post(async |b: axum::body::Bytes| {
-                assert_eq!(b.as_ref(), b"fixture cover");
+                assert_eq!(b.as_ref(), fixture_image(image::ImageFormat::Jpeg));
                 Body(json!({"coverImage":{"mediaUrl":"https://images.example.test/cover"}}))
             }),
         )
         .route(
             "/media/displayIcons/user/me/upload",
             post(async |b: axum::body::Bytes| {
-                assert_eq!(b.as_ref(), b"fixture icon");
+                assert_eq!(b.as_ref(), fixture_image(image::ImageFormat::Png));
                 Body(json!({"displayIcon":{"mediaId":"icon"}}))
             }),
         )
@@ -248,8 +256,11 @@ async fn create_once_then_reorder_append_rotate_and_refuse_external_changes() {
     );
     *state.card.lock() = None;
     let files = Images {
-        cover: Some(b"fixture cover".to_vec()),
-        icons: HashMap::from([(p.tracks[0].id.clone(), b"fixture icon".to_vec())]),
+        cover: Some(fixture_image(image::ImageFormat::Jpeg)),
+        icons: HashMap::from([(
+            p.tracks[0].id.clone(),
+            fixture_image(image::ImageFormat::Png),
+        )]),
     };
     assert_eq!(api.sync(&app, s, p, files).await.unwrap(), "created");
     let restored = Collection::load(&app.config, &app.catalog.load()).unwrap();
@@ -276,6 +287,15 @@ async fn create_once_then_reorder_append_rotate_and_refuse_external_changes() {
         "updated"
     );
     {
+        let view = playlist(&app).view(&app);
+        assert!(view["cover"].is_string());
+        assert!(view["tracks"][0]["icon"].is_null());
+        assert!(view["tracks"][2]["icon"].is_null());
+        assert_eq!(
+            view["tracks"][1]["icon"],
+            base64::engine::general_purpose::STANDARD
+                .encode(fixture_image(image::ImageFormat::Png))
+        );
         let mut remote = state.card.lock();
         let c = remote.as_mut().unwrap();
         assert_eq!(
@@ -418,4 +438,55 @@ async fn failed_readback_keeps_the_id_and_requires_exact_verification() {
         "checked"
     );
     assert_eq!(state.writes.load(SeqCst), 1);
+}
+
+#[tokio::test]
+async fn display_only_confirmed_icons_across_interrupted_updates() {
+    for accepted in [true, false] {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = fixture(tmp.path());
+        let s = app.yoto.settings.as_ref().unwrap();
+        let state = Arc::new(Provider::default());
+        let api = provider(state.clone()).await;
+        api.sync(&app, s, playlist(&app), Images::default())
+            .await
+            .unwrap();
+        if accepted {
+            state.lose_reply.store(true, SeqCst);
+        } else {
+            *state.refuse.lock() = Some(StatusCode::SERVICE_UNAVAILABLE);
+        }
+        let p = playlist(&app);
+        let mut files = Images::default();
+        files.icons.insert(
+            p.tracks[1].id.clone(),
+            fixture_image(image::ImageFormat::Png),
+        );
+        assert!(api.sync(&app, s, p, files).await.is_err());
+        let restored = Collection::load(&app.config, &app.catalog.load()).unwrap();
+        app.recordings.store(Arc::new(restored));
+        let pending = playlist(&app).view(&app);
+        assert_eq!(pending["yoto"], "check");
+        assert!(pending["tracks"][1]["icon"].is_null());
+        assert_eq!(
+            api.sync(&app, s, playlist(&app), Images::default())
+                .await
+                .unwrap(),
+            "checked"
+        );
+        let after = playlist(&app).view(&app);
+        assert_eq!(after["tracks"][1]["icon"].is_string(), accepted);
+        assert_eq!(state.writes.load(SeqCst), 2);
+    }
+}
+
+#[test]
+fn original_binding_round_trips_without_new_fields() {
+    let bytes = format!(
+        r#"{{"card":"fixture","applied":"{}","pending":null}}"#,
+        "c".repeat(64)
+    );
+    let binding: Binding = serde_json::from_str(&bytes).unwrap();
+    assert!(binding.valid());
+    assert_eq!(serde_json::to_string(&binding).unwrap(), bytes);
 }

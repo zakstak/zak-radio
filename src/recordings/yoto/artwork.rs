@@ -1,12 +1,60 @@
 use super::*;
 use axum::extract::{DefaultBodyLimit, FromRequest, Multipart};
+use base64::engine::general_purpose::STANDARD;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
-use std::io::Cursor;
+use std::{collections::BTreeMap, io::Cursor};
+
+// Stable key order is required by the byte-for-byte index comparison on write.
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
+pub(super) struct Previews {
+    pub cover: Option<String>,
+    pub icons: BTreeMap<String, String>,
+}
+
+impl Previews {
+    pub fn empty(&self) -> bool {
+        self.cover.is_none() && self.icons.is_empty()
+    }
+
+    pub fn merge(&mut self, updates: Self) {
+        if updates.cover.is_some() {
+            self.cover = updates.cover;
+        }
+        self.icons.extend(updates.icons);
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Images {
     pub cover: Option<Vec<u8>>,
     pub icons: HashMap<String, Vec<u8>>,
+}
+
+impl Images {
+    // Keep the sanitized icons at native size and bound the cover independently
+    // of the original upload. The owner can see these without contacting Yoto.
+    pub fn previews(&self) -> Result<Previews> {
+        let cover = self
+            .cover
+            .as_deref()
+            .map(|jpeg| {
+                let image = image::load_from_memory_with_format(jpeg, ImageFormat::Jpeg)
+                    .map_err(|_| invalid())?;
+                let mut bytes = Cursor::new(Vec::new());
+                image
+                    .thumbnail(288, 288)
+                    .write_to(&mut bytes, ImageFormat::Jpeg)
+                    .map_err(|_| invalid())?;
+                Ok::<_, Error>(STANDARD.encode(bytes.into_inner()))
+            })
+            .transpose()?;
+        let icons = self
+            .icons
+            .iter()
+            .map(|(id, png)| (id.clone(), STANDARD.encode(png)))
+            .collect();
+        Ok(Previews { cover, icons })
+    }
 }
 
 // Only decoded pixels can leave the server. Never forward filenames, EXIF,

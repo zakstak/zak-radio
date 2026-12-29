@@ -22,17 +22,44 @@ struct Settings {
     client_id: String,
     origin: String,
 }
-#[derive(Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
 pub(super) struct Binding {
     card: Option<String>,
     applied: Option<String>,
     pending: Option<String>,
+    // Omit empty fields so existing indexes still serialize identically.
+    #[serde(default, skip_serializing_if = "artwork::Previews::empty")]
+    previews: artwork::Previews,
+    #[serde(default, skip_serializing_if = "artwork::Previews::empty")]
+    pending_previews: artwork::Previews,
 }
 impl Binding {
+    pub(super) fn cover(&self) -> Option<&str> {
+        self.previews.cover.as_deref()
+    }
+
+    pub(super) fn icon(&self, id: &str) -> Option<&str> {
+        self.previews.icons.get(id).map(String::as_str)
+    }
+
+    fn reconcile(&mut self, hash: String) {
+        if self.pending.as_ref() == Some(&hash) {
+            self.previews
+                .merge(std::mem::take(&mut self.pending_previews));
+        } else {
+            // A read after a lost response confirmed the previous playlist.
+            self.pending_previews = Default::default();
+        }
+        self.applied = Some(hash);
+        self.pending = None;
+    }
+
     pub(super) fn valid(&self) -> bool {
         self.card.as_deref().is_none_or(safe_id)
             && (self.applied.is_none() || self.card.is_some())
             && (self.applied.is_some() || self.pending.is_some())
+            && (self.pending.is_some() || self.pending_previews.empty())
+            && (self.applied.is_some() || self.previews.empty())
             && self
                 .applied
                 .iter()

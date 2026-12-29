@@ -18,6 +18,7 @@ struct List {
     revision: u64,
     tracks: Vec<Track>,
     yoto: Option<String>,
+    cover: Option<String>,
 }
 #[derive(Clone, Deserialize)]
 struct Track {
@@ -25,6 +26,7 @@ struct Track {
     title: String,
     path: Option<String>,
     seconds: Option<u32>,
+    icon: Option<String>,
 }
 #[derive(Clone)]
 struct Draft {
@@ -183,10 +185,20 @@ fn editor(parent: &str, i: usize, len: usize, offset: usize, label: &str, source
     }
 }
 
+fn recording_art(id: &str, data: Option<&str>, mime: &str) -> Element {
+    let Some(bytes) = data else {
+        return artwork(&json!({"id":id}));
+    };
+    let img = el("img", "recording-art", "");
+    attribute(&img, "alt", "");
+    attribute(&img, "src", &format!("data:image/{mime};base64,{bytes}"));
+    img
+}
+
 fn track_row(i: usize, t: &Track) {
     let li = item("recordingTracks", i, "track-card is-list");
     let cover = el("div", "track-card-art", "");
-    append(&cover, &artwork(&json!({"id":t.id})));
+    append(&cover, &recording_art(&t.id, t.icon.as_deref(), "png"));
     append(&li, &cover);
     let body = el("div", "track-card-body", "");
     append(&body, &el("strong", "track-card-title", &t.title));
@@ -276,7 +288,7 @@ fn render() {
         input("recordingName").set_value(&p.name);
         let cover = id("recordingCover");
         cover.set_text_content(None);
-        append(&cover, &artwork(&json!({"id":p.id})));
+        append(&cover, &recording_art(&p.id, p.cover.as_deref(), "jpeg"));
         let n = p.tracks.len();
         let total: Option<u64> = p.tracks.iter().map(|t| t.seconds.map(u64::from)).sum();
         let mut count = String::new();
