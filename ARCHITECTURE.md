@@ -56,16 +56,20 @@ retrieves a separate one-time ticket from session storage and submits the code
 and state to the same origin. The server keeps the verifier and access token in
 memory for up to ten minutes per step. A new login supersedes the old ticket.
 The grant covers a whole MYO account. Zak Radio limits its use to a single
-configured local ID, the owning SSO identity, the trusted home network and one
-bound Yoto playlist. The browser cannot supply a remote card ID or stream URL.
-Requests go to fixed HTTPS endpoints without redirects or retries.
+configured local ID, the owning SSO identity, the exact HTTPS origin, private
+ingress and one bound Yoto playlist. The signed-in browser checks owner preview
+ranges. Anonymous playback has a separate player-only allowlist. The browser
+cannot supply a remote card ID or stream URL. Requests go to fixed HTTPS
+endpoints without redirects or retries.
 
 The server journals an intended metadata digest in the recording index before
 writing to Yoto. It verifies the returned card and records the remote ID and
 applied digest after readback. Digests include stable chapter keys, ordered
 titles, images and stream links. Optional images are decoded and re-encoded
 before transfer. Unchanged chapters retain their icons across reordering and
-renaming. A failed readback requires reconciliation before another write. The
+renaming. A definite rejection restores the prior binding. An uncertain write
+remains pending. A returned ID stays pinned if verification fails and a check
+must match the intended digest before the first binding is accepted. The
 [deployment procedure](docs/deployment.md#enable-dad-sync-after-approval) covers
 configuration, backups and rollback.
 

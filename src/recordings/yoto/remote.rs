@@ -26,7 +26,9 @@ fn http() -> Result<Http> {
         .map_err(|_| upstream())
 }
 async fn send(req: RequestBuilder) -> Result<Value> {
-    let mut response = req.send().await.map_err(|_| upstream())?;
+    decode(req.send().await.map_err(|_| upstream())?).await
+}
+async fn decode(mut response: reqwest::Response) -> Result<Value> {
     if !response.status().is_success() {
         return Err(upstream());
     }
@@ -298,10 +300,10 @@ impl Yoto {
         // Serialize only the write and readback, never the user's login.
         let write = Arc::new(permit(app)?);
         let mut data = (*app.recordings.load_full()).clone();
-        let local = data
+        let index = data
             .playlists
-            .iter_mut()
-            .find(|t| t.id == p.id && t.revision == p.revision && t.yoto == p.yoto)
+            .iter()
+            .position(|t| t.id == p.id && t.revision == p.revision && t.yoto == p.yoto)
             .ok_or_else(stale)?;
         let mut binding = Binding {
             card: current.as_ref().map(id).transpose()?.map(str::to_owned),
@@ -317,31 +319,46 @@ impl Yoto {
         // Persist intent first. A timeout or crash after POST cannot authorize
         // another create. The next sync must reconcile the exact remote state.
         binding.pending = Some(desired.clone());
-        local.yoto = Some(binding);
+        data.playlists[index].yoto = Some(binding);
         persist(app, data.clone(), &write).await?;
-        let saved = send(
-            self.http
-                .post(format!("{}/content", self.base))
-                .bearer_auth(&self.token)
-                .json(&body),
-        )
-        .await?;
+        let response = self
+            .http
+            .post(format!("{}/content", self.base))
+            .bearer_auth(&self.token)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|_| upstream())?;
+        // Only explicit refusals prove this write didn't happen. Preserve
+        // the journal on transport failures, 408, 5xx or an invalid reply.
+        if matches!(response.status().as_u16(), 400 | 401 | 403 | 422 | 429) {
+            data.playlists[index].yoto = p.yoto;
+            persist(app, data, &write).await?;
+            return Err(Error::coded(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "yoto_rejected",
+                "Yoto declined the playlist. Sign in again to retry.",
+            ));
+        }
+        let saved = decode(response).await?;
         let cid = id(&saved["card"])?;
         if let Some(old) = current
             && id(&old)? != cid
         {
             return Err(changed());
         }
+        if hash.is_none() {
+            // Keep the new ID even when verification is interrupted. A later
+            // check must still prove ownership and match the intended digest.
+            let binding = data.playlists[index].yoto.as_mut().ok_or_else(stale)?;
+            binding.card = Some(cid.to_owned());
+            persist(app, data.clone(), &write).await?;
+        }
         let actual = self.card(cid).await?;
         if fingerprint(&actual)? != desired {
             return Err(changed());
         }
-        let local = data
-            .playlists
-            .iter_mut()
-            .find(|t| t.id == p.id)
-            .ok_or_else(stale)?;
-        local.yoto = Some(Binding {
+        data.playlists[index].yoto = Some(Binding {
             card: Some(cid.to_owned()),
             applied: Some(desired),
             pending: None,

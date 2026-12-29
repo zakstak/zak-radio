@@ -1,6 +1,6 @@
 use super::*;
 use axum::extract::{DefaultBodyLimit, FromRequest, Multipart};
-use image::{ImageFormat, ImageReader};
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 use std::io::Cursor;
 
 #[derive(Default)]
@@ -35,7 +35,10 @@ fn pixels(bytes: Vec<u8>, cover: bool) -> Result<Vec<u8>> {
     limits.max_image_height = limits.max_image_width;
     limits.max_alloc = Some(32 << 20);
     reader.limits(limits);
-    let img = reader.decode().map_err(|_| bad())?;
+    let mut decoder = reader.into_decoder().map_err(|_| bad())?;
+    let orientation = decoder.orientation().map_err(|_| bad())?;
+    let mut img = DynamicImage::from_decoder(decoder).map_err(|_| bad())?;
+    img.apply_orientation(orientation);
     let mut out = Cursor::new(Vec::new());
     if cover {
         img.to_rgb8()
@@ -106,4 +109,20 @@ fn strips_trailing_bytes_and_rejects_audio_and_oversize_icons() {
         .write_to(&mut b, ImageFormat::Png)
         .unwrap();
     assert!(pixels(b.into_inner(), false).is_err());
+}
+
+#[test]
+fn rotates_portrait_cover_before_removing_exif() {
+    let mut jpeg = Cursor::new(Vec::new());
+    image::RgbImage::new(18, 12)
+        .write_to(&mut jpeg, ImageFormat::Jpeg)
+        .unwrap();
+    let mut bytes = jpeg.into_inner();
+    // APP1 with a little-endian TIFF orientation tag set to 6 (90°).
+    let exif = b"\xff\xe1\x00\x22Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
+    bytes.splice(2..2, exif.iter().copied());
+    let clean = pixels(bytes, true).unwrap();
+    assert!(!clean.windows(4).any(|w| w == b"Exif"));
+    let image = image::load_from_memory(&clean).unwrap();
+    assert_eq!((image.width(), image.height()), (12, 18));
 }

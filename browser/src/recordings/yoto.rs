@@ -120,8 +120,12 @@ pub(super) fn init() {
                     }
                 }
                 Err((message, retry)) => {
+                    if query("#yotoSheet[open]").is_none() {
+                        notify(&message);
+                        return;
+                    }
                     text("yotoError", &message);
-                    if retry && query("#yotoSheet[open]").is_some() {
+                    if retry {
                         REVIEW.with_borrow_mut(|r| *r = Some(auth));
                         toggle(&id("yotoSend"), "disabled", false);
                     } else {
@@ -207,11 +211,11 @@ pub(super) fn review(auth: Approved) {
     router::open(SHEET);
 }
 
-// Check the same anonymous URL that the Mini will receive. Never follow
-// sign-in redirects or mistake a successful HTML login page for audio.
-async fn playable(path: &str) -> Result<bool, JsValue> {
+// The gateway admits only the player to anonymous streams. Check local
+// audio through the owner’s signed-in preview without playing it.
+async fn playable(id: &str) -> Result<bool, JsValue> {
     let init = RequestInit::new();
-    init.set_credentials(RequestCredentials::Omit);
+    init.set_credentials(RequestCredentials::SameOrigin);
     init.set_redirect(RequestRedirect::Error);
     let headers = web_sys::Headers::new()?;
     headers.set("Range", "bytes=0-0")?;
@@ -219,9 +223,11 @@ async fn playable(path: &str) -> Result<bool, JsValue> {
     let controller = web_sys::AbortController::new()?;
     init.set_signal(Some(&controller.signal()));
     let _timeout = gloo_timers::callback::Timeout::new(8000, move || controller.abort());
-    let r = JsFuture::from(window().fetch_with_str_and_init(path, &init))
-        .await?
-        .unchecked_into::<Response>();
+    let r = JsFuture::from(
+        window().fetch_with_str_and_init(&format!("/recording-preview/{}", encode(id)), &init),
+    )
+    .await?
+    .unchecked_into::<Response>();
     Ok(r.status() == 206
         && r.headers().get("content-type")?.as_deref() == Some("audio/mpeg")
         && r.headers()
@@ -239,25 +245,24 @@ async fn submit(auth: &Approved, p: &List) -> Result<&'static str, (String, bool
                 .map_err(|_| ("Couldn’t read the selected image.".into(), true))?;
         }
     }
-    for (i, t) in p.tracks.iter().enumerate() {
-        text(
-            "yotoStatus",
-            &format!("Checking home link {} of {}…", i + 1, p.tracks.len()),
-        );
-        if !playable(t.path.as_deref().unwrap_or_default())
-            .await
-            .unwrap_or(false)
-        {
-            return Err((
-                format!(
-                    "Can’t stream “{}” on this network. Check the link and try again.",
-                    t.title
-                ),
-                true,
-            ));
-        }
-        if query("#yotoSheet[open]").is_none() {
-            return Err(("Cancelled.".into(), false));
+    if p.yoto.as_deref() != Some("check") {
+        for (i, t) in p.tracks.iter().enumerate() {
+            text(
+                "yotoStatus",
+                &format!("Checking recording {} of {}…", i + 1, p.tracks.len()),
+            );
+            if !playable(&t.id).await.unwrap_or(false) {
+                return Err((
+                    format!(
+                        "Can’t preview “{}”. Check your sign-in and try again.",
+                        t.title
+                    ),
+                    true,
+                ));
+            }
+            if query("#yotoSheet[open]").is_none() {
+                return Err(("Cancelled.".into(), false));
+            }
         }
     }
     text("yotoStatus", "Syncing Dad…");
@@ -267,6 +272,27 @@ async fn submit(auth: &Approved, p: &List) -> Result<&'static str, (String, bool
         .await
         .map_err(|_| ("Connection lost. Check Dad before retrying.".into(), false))?;
     let raw = r.response_text().ok().flatten().unwrap_or_default();
+    match r.status() {
+        Ok(401 | 403) => {
+            return Err((
+                "Check your Zak Radio sign-in and home connection.".into(),
+                false,
+            ));
+        }
+        Ok(422) => {
+            return Err((
+                "Yoto declined the playlist. Sign in again to retry.".into(),
+                false,
+            ));
+        }
+        Ok(429) => {
+            return Err((
+                "Zak Radio is busy. Wait a moment, then sign in again.".into(),
+                false,
+            ));
+        }
+        _ => {}
+    }
     if r.status() == Ok(400) {
         text("yotoCancel", "Cancel");
         return Err(("Check the cover and icons, then try again.".into(), true));

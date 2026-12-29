@@ -6,7 +6,7 @@ import { start, tone } from "./fixture.mjs";
 
 const origin = "https://radio.example.test";
 const playlist = "a".repeat(32);
-const options = { recordingLan: "192.168.4.0/22", allowedOrigins: origin };
+const options = { recordingLan: "192.168.5.40/32", allowedOrigins: origin };
 const identity = { "X-Identity": "fixture-user" };
 const endpoint = "/api/recordings/yoto/";
 
@@ -54,7 +54,7 @@ test("Yoto sync is dormant until configured and scoped to one Dad playlist", asy
         Origin: origin,
         "X-Forwarded-Host": "radio.example.test",
         "Content-Type": "application/json",
-        "X-Real-IP": "192.168.5.12",
+        "X-Real-IP": "10.0.1.1",
         ...headers,
       },
     });
@@ -66,7 +66,7 @@ test("Yoto sync is dormant until configured and scoped to one Dad playlist", asy
   assert.equal((await call({})).status, 200);
 });
 
-test("Dad sync on phone and desktop reviews art, checks anonymous ranges and only submits after confirmation", async (t) => {
+test("Dad sync on phone and desktop reviews art, checks owner-only previews and only submits after confirmation", async (t) => {
   const { base } = await start(t);
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
@@ -139,10 +139,13 @@ test("Dad sync on phone and desktop reviews art, checks anonymous ranges and onl
     await p
       .context()
       .addCookies([{ url: base, name: "fixture", value: "auth" }]);
-    await p.route("**/listen/**", async (r) => {
+    await p.route("**/listen/**", () =>
+      assert.fail("Only the player uses a stream link"),
+    );
+    await p.route("**/recording-preview/**", async (r) => {
       const headers = await r.request().allHeaders();
       assert.equal(headers.range, "bytes=0-0");
-      assert.equal(headers.cookie, undefined);
+      assert.equal(headers.cookie, "fixture=auth");
       if (++reads === 1)
         return r.fulfill({
           status: 200,
@@ -156,13 +159,23 @@ test("Dad sync on phone and desktop reviews art, checks anonymous ranges and onl
         body: "x",
       });
     });
-    await p.route("**" + endpoint + "sync", (r) => {
+    let finish;
+    const paused = new Promise((resolve) => {
+      finish = resolve;
+    });
+    await p.route("**" + endpoint + "sync", async (r) => {
       const data = r.request().postDataBuffer().toString();
       assert.match(data, /approved/);
-      assert.match(data, /name="cover"/);
-      assert.ok(data.includes(tracks[0].id));
+      if (!writes) {
+        assert.match(data, /name="cover"/);
+        assert.ok(data.includes(tracks[0].id));
+      }
       assert.ok(!data.includes("/listen/"));
       writes++;
+      if (writes === 2) {
+        await paused;
+        return r.fulfill({ status: 422, body: "" });
+      }
       return r.fulfill({ json: { result: "created" } });
     });
     await p.goto(base + "/recordings");
@@ -193,7 +206,7 @@ test("Dad sync on phone and desktop reviews art, checks anonymous ranges and onl
           buffer: Buffer.from("image fixture"),
         });
     await p.getByRole("button", { name: "Create Dad" }).click();
-    await p.getByText(/Can’t stream/).waitFor();
+    await p.getByText(/Can’t preview/).waitFor();
     assert.equal(writes, 0);
     await p.locator("#yotoSend").click();
     await p
@@ -202,6 +215,16 @@ test("Dad sync on phone and desktop reviews art, checks anonymous ranges and onl
       .waitFor();
     assert.equal(reads, 4);
     assert.equal(writes, 1);
+    await p.locator("#recordingSync").click();
+    await p.getByText("Allow").click();
+    await p.getByRole("button", { name: "Update Dad" }).click();
+    await p.locator("#yotoCancel", { hasText: "Close" }).click();
+    finish();
+    await p
+      .locator("#toast")
+      .getByText(/Yoto declined/)
+      .waitFor();
+    assert.equal(writes, 2);
     assert.deepEqual(errors, []);
     await p.close();
   }

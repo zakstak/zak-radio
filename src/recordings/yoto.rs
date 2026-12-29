@@ -31,8 +31,8 @@ pub(super) struct Binding {
 impl Binding {
     pub(super) fn valid(&self) -> bool {
         self.card.as_deref().is_none_or(safe_id)
-            && self.card.is_some() == self.applied.is_some()
-            && (self.card.is_some() || self.pending.is_some())
+            && (self.applied.is_none() || self.card.is_some())
+            && (self.applied.is_some() || self.pending.is_some())
             && self
                 .applied
                 .iter()
@@ -170,13 +170,14 @@ fn authorize<'a>(
         .find(|p| p.id == s.playlist && p.owner == owner && p.name == "Dad")
         .cloned()
         .ok_or_else(Error::missing)?;
-    let lan = app.config.recording_lan.ok_or_else(Error::missing)?;
+    // The playback allowlist can be a single player. Management uses the
+    // trusted SSO owner on the private gateway, never the player’s address.
     if headers.get(header::ORIGIN).and_then(|h| h.to_str().ok()) != Some(&s.origin)
         || !client.trusted
         || !client
             .address
             .parse::<std::net::Ipv4Addr>()
-            .is_ok_and(|ip| lan.contains(&ip))
+            .is_ok_and(|ip| ip.is_private())
     {
         return Err(Error::new(
             StatusCode::FORBIDDEN,

@@ -75,6 +75,8 @@ struct Provider {
     card: Mutex<Option<Value>>,
     writes: AtomicUsize,
     lose_reply: AtomicBool,
+    refuse: Mutex<Option<StatusCode>>,
+    fail_read: AtomicBool,
 }
 async fn provider(state: Arc<Provider>) -> Yoto {
     let mine = state.clone();
@@ -90,7 +92,12 @@ async fn provider(state: Arc<Provider>) -> Yoto {
         )
         .route(
             "/content/fixture",
-            get(async move || Body(json!({"card":read.card.lock().clone()}))),
+            get(async move || {
+                if read.fail_read.swap(false, SeqCst) {
+                    return Err(StatusCode::BAD_GATEWAY);
+                }
+                Ok(Body(json!({"card":read.card.lock().clone()})))
+            }),
         )
         .route(
             "/media/coverImage/user/me/upload",
@@ -126,13 +133,16 @@ async fn provider(state: Arc<Provider>) -> Yoto {
                             .starts_with(&format!("{ORIGIN}/listen/"))
                     );
                 }
+                state.writes.fetch_add(1, SeqCst);
+                if let Some(status) = state.refuse.lock().take() {
+                    return Err(status);
+                }
                 c["cardId"] = "fixture".into();
                 *state.card.lock() = Some(c.clone());
-                state.writes.fetch_add(1, SeqCst);
                 if state.lose_reply.swap(false, SeqCst) {
-                    Body(Value::Null)
+                    Ok(Body(Value::Null))
                 } else {
-                    Body(json!({"card":c}))
+                    Ok(Body(json!({"card":c})))
                 }
             }),
         );
@@ -328,4 +338,84 @@ async fn lost_create_response_is_reconciled_without_a_second_post() {
         playlist(&app).yoto.unwrap().card.as_deref(),
         Some("fixture")
     );
+}
+
+#[tokio::test]
+async fn explicit_rejections_restore_prior_binding_but_uncertain_writes_stay_pending() {
+    for status in [400, 401, 403, 422, 429, 408, 500, 503] {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = fixture(tmp.path());
+        let s = app.yoto.settings.as_ref().unwrap();
+        let state = Arc::new(Provider::default());
+        *state.refuse.lock() = Some(StatusCode::from_u16(status).unwrap());
+        let api = provider(state.clone()).await;
+        assert!(
+            api.sync(&app, s, playlist(&app), Images::default())
+                .await
+                .is_err()
+        );
+        let restored = Collection::load(&app.config, &app.catalog.load()).unwrap();
+        app.recordings.store(Arc::new(restored));
+        let retry = api.sync(&app, s, playlist(&app), Images::default()).await;
+        if status == 408 || status >= 500 {
+            assert!(retry.is_err());
+            assert_eq!(state.writes.load(SeqCst), 1);
+            assert_eq!(app.yoto.status(&playlist(&app)), Some("check"));
+        } else {
+            assert_eq!(retry.unwrap(), "created");
+            assert_eq!(state.writes.load(SeqCst), 2);
+            let mut data = (*app.recordings.load_full()).clone();
+            data.playlists[0].tracks.reverse();
+            data.playlists[0].revision += 1;
+            data.publish(&app, None).unwrap();
+            *state.refuse.lock() = Some(StatusCode::TOO_MANY_REQUESTS);
+            assert!(
+                api.sync(&app, s, playlist(&app), Images::default())
+                    .await
+                    .is_err()
+            );
+            assert_eq!(app.yoto.status(&playlist(&app)), Some("update"));
+            assert_eq!(
+                api.sync(&app, s, playlist(&app), Images::default())
+                    .await
+                    .unwrap(),
+                "updated"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn failed_readback_keeps_the_id_and_requires_exact_verification() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = fixture(tmp.path());
+    let s = app.yoto.settings.as_ref().unwrap();
+    let state = Arc::new(Provider::default());
+    state.fail_read.store(true, SeqCst);
+    let api = provider(state.clone()).await;
+    assert!(
+        api.sync(&app, s, playlist(&app), Images::default())
+            .await
+            .is_err()
+    );
+    let restored = Collection::load(&app.config, &app.catalog.load()).unwrap();
+    app.recordings.store(Arc::new(restored));
+    let binding = playlist(&app).yoto.unwrap();
+    assert_eq!(binding.card.as_deref(), Some("fixture"));
+    assert!(binding.applied.is_none());
+    let saved = state.card.lock().clone();
+    state.card.lock().as_mut().unwrap()["title"] = "Changed".into();
+    assert!(
+        api.sync(&app, s, playlist(&app), Images::default())
+            .await
+            .is_err()
+    );
+    *state.card.lock() = saved;
+    assert_eq!(
+        api.sync(&app, s, playlist(&app), Images::default())
+            .await
+            .unwrap(),
+        "checked"
+    );
+    assert_eq!(state.writes.load(SeqCst), 1);
 }
