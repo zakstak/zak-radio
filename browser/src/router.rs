@@ -35,6 +35,9 @@ pub fn path() -> &'static str {
         _ => "/404",
     }
 }
+pub fn folio() -> bool {
+    path() == "/recordings" && param("folio").as_deref() == Some("1")
+}
 pub fn param(name: &str) -> Option<String> {
     UrlSearchParams::new_with_str(&window().location().search().ok()?)
         .ok()?
@@ -423,6 +426,8 @@ pub fn init() {
             }
         })
     });
-    claim();
+    if !folio() {
+        claim();
+    }
     display(y(), false);
 }

@@ -49,18 +49,23 @@ after an explicit preview and is removed on navigation. The browser builds M3U
 exports locally. Playlist metadata, link capabilities and recordings stay out of
 the song download store and service worker cache.
 
+Folio launches the SSO-protected `GET /recordings?folio=1` in an Android Custom
+Tab. The cross-site exception for this URL requires an exact query, navigation
+mode and a top-level document destination. Playlist and sync requests still
+require the original same-origin and ownership checks.
+
 The optional Dad sync uses a public Yoto client with S256 PKCE. Only
-`GET /recordings/yoto` without a query can return from Yoto across sites. The
-gateway still requires SSO. The browser removes the fragment from history,
-retrieves a separate one-time ticket from session storage and submits the code
-and state to the same origin. The server keeps the verifier and access token in
-memory for up to ten minutes per step. A new login supersedes the old ticket.
-The grant covers a whole MYO account. Zak Radio limits its use to a single
-configured local ID, the owning SSO identity, the exact HTTPS origin, private
-ingress and one bound Yoto playlist. The signed-in browser checks owner preview
-ranges. Anonymous playback has a separate player-only allowlist. The browser
-cannot supply a remote card ID or stream URL. Requests go to fixed HTTPS
-endpoints without redirects or retries.
+`GET /recordings/yoto` can return from Yoto across sites. The gateway still
+requires SSO. The browser removes the callback query from history, retrieves a
+separate one-time ticket from session storage and submits the code and state to
+the same origin. The server keeps the verifier and access token in memory for up
+to ten minutes per step. A new login supersedes the old ticket. The grant covers
+a whole MYO account. Zak Radio limits its use to a single configured local ID,
+the owning SSO identity, the exact HTTPS origin, private ingress and one bound
+Yoto playlist. The signed-in browser checks owner preview ranges. Anonymous
+playback has a separate player-only allowlist. The browser cannot supply a
+remote card ID or stream URL. Requests go to fixed HTTPS endpoints without
+redirects or retries.
 
 The server journals an intended metadata digest in the recording index before
 writing to Yoto. It verifies the returned card and records the remote ID and

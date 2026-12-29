@@ -107,6 +107,12 @@ pub fn route() {
                     s.current = lists
                         .iter()
                         .find(|p| p.id == s.current.id)
+                        .or_else(|| {
+                            // Only the server can identify the owner's configured Dad.
+                            lists
+                                .iter()
+                                .find(|p| p.yoto.is_some() && crate::router::folio())
+                        })
                         .or_else(|| lists.first())
                         .cloned()
                         .unwrap_or_else(fresh);

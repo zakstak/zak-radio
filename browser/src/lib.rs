@@ -17,11 +17,18 @@ mod services;
 pub fn start() {
     dom::init();
     player::init();
+    recordings::init();
+    // Yoto returns to a fixed callback. Resolve its original view before
+    // starting the station poller or loading the rest of the music shell.
+    if router::folio() {
+        dom::show("appRail", false);
+        router::init();
+        return;
+    }
     lyrics::init();
     library::init();
     downloads::init();
     reader::init();
-    recordings::init();
     radio::init();
     router::init();
     services::init();

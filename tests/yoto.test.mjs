@@ -1,4 +1,5 @@
 import test from "node:test";
+import { request } from "node:http";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { chromium } from "playwright-core";
@@ -80,13 +81,44 @@ test("Yoto sync is dormant until configured and scoped to one Dad playlist", asy
   }
 });
 
+test("Folio admits only the exact cross-site document navigation", async (t) => {
+  const { base } = await start(t);
+  const entry = "/recordings?folio=1";
+  function visit(path, method = "GET", extra = {}) {
+    // fetch() supplies its own mode. Replay the Android Custom Tab headers.
+    const headers = {
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "navigate",
+      "Sec-Fetch-Dest": "document",
+      ...extra,
+    };
+    return new Promise((resolve, reject) => {
+      request(base + path, { method, headers }, (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      }).on("error", reject).end();
+    });
+  }
+  assert.equal(await visit(entry), 200);
+  assert.equal(await visit(entry, "GET", { "Sec-Fetch-Site": "same-site" }), 200);
+  for (const path of ["/recordings", entry + "&x=1", "/api/recordings?folio=1"]) {
+    assert.equal(await visit(path), 403);
+  }
+  for (const method of ["POST", "HEAD", "PATCH"]) {
+    assert.equal(await visit(entry, method), 403);
+  }
+  assert.equal(await visit(entry, "GET", { "Sec-Fetch-Dest": "iframe" }), 403);
+  assert.equal(await visit(entry, "GET", { "Sec-Fetch-Mode": "cors" }), 403);
+});
+
 test("Dad sync on phone and desktop reviews art, checks owner-only previews and only submits after confirmation", async (t) => {
   const { base } = await start(t);
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
   });
   t.after(() => browser.close());
-  for (const width of [390, 1280]) {
+  for (const [width, folio] of [[390, false], [1280, false], [360, true]]) {
+    const entry = base + (folio ? "/recordings?folio=1" : "/recordings");
     const p = await browser.newPage({
       viewport: { width, height: 844 },
       isMobile: width < 600,
@@ -113,6 +145,13 @@ test("Dad sync on phone and desktop reviews art, checks owner-only previews and 
       r.fulfill({
         json: {
           playlists: [
+            ...(folio ? [{
+              id: "b".repeat(32),
+              name: "Other",
+              revision: 1,
+              tracks: [],
+              yoto: null,
+            }] : []),
             {
               id: playlist,
               name: "Dad",
@@ -198,13 +237,22 @@ test("Dad sync on phone and desktop reviews art, checks owner-only previews and 
       }
       return r.fulfill({ json: { result: "created" } });
     });
-    await p.goto(base + "/recordings");
+    await p.goto(entry);
     await p.locator("#recordingSync").waitFor();
+    assert.equal(await p.locator(".app-rail").isVisible(), !folio);
+    if (folio) {
+      assert.equal(await p.locator("#recordingList").inputValue(), playlist);
+      await p.selectOption("#recordingList", { label: "Other" });
+      assert.equal(await p.locator("#recordingSync").isVisible(), false);
+      await p.selectOption("#recordingList", playlist);
+    }
     await p.locator("#recordingSync").click();
     await p.getByText("Allow").click();
     await p.locator("#yotoSheet").waitFor();
     assert.ok(returned);
-    assert.equal(p.url(), base + "/recordings");
+    assert.equal(p.url(), entry);
+    assert.equal(await p.locator(".app-rail").isVisible(), !folio);
+    assert.equal(await p.evaluate(() => sessionStorage.getItem("dad-yoto-folio")), null);
     assert.equal(
       await p.evaluate(() => sessionStorage.getItem("dad-yoto-login")),
       null,
