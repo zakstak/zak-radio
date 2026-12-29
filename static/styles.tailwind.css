@@ -7463,6 +7463,8 @@ html
 #recordingNameLabel {
   max-width: 480px;
 }
+#recordingTracks:empty,
+.recording-tools:not(:has(button:not([hidden]))),
 #recordingCount:empty,
 #recordingFields p:empty,
 #recordingLoadError:empty {

@@ -58,6 +58,11 @@ test("On demand reviews, retries and exports MP3s without sending them to Radio"
       .first()
       .click();
     assert.equal(await draft.nth(1).inputValue(), "Sunrise");
+    assert.ok(
+      await page
+        .getByRole("button", { name: "Move down · Sunrise" })
+        .evaluate((b) => document.activeElement === b),
+    );
     let sent = 0;
     await page.route("**/api/recordings/audio", async (r) => {
       if (++sent === 2) return r.fulfill({ status: 503, body: "Try again." });
@@ -130,6 +135,7 @@ test("On demand reviews, retries and exports MP3s without sending them to Radio"
     await page.waitForFunction(
       () => document.querySelector("#recordingTracks audio")?.currentTime > 0,
     );
+    await page.locator("#recordingTracks li.is-playing").waitFor();
     await page.getByRole("button", { name: "Pause preview" }).click();
     assert.ok(
       await page.locator("#recordingTracks audio").evaluate((a) => a.paused),
@@ -152,11 +158,19 @@ test("On demand reviews, retries and exports MP3s without sending them to Radio"
         new DragEvent("drop", { dataTransfer, bubbles: true }),
       );
     }, Array.from(tone));
+    await page
+      .locator("#recordingDraft")
+      .getByText("04", { exact: true })
+      .waitFor();
+    await page.getByText(/20 minutes and 32 MiB/).waitFor();
     await click("#recordingSave");
     await tracks.nth(3).getByText("Dusk").first().waitFor();
     page.once("dialog", (d) => d.accept());
     await menu(1, "Reset link");
-    await page.getByText(/Old link revoked/).waitFor();
+    await page
+      .locator("#toast")
+      .getByText(/Old link revoked/)
+      .waitFor();
     await menu(1, "Copy link");
     assert.ok((await page.evaluate(() => window.copied)) !== link);
     await click("#recordingNew");
@@ -174,7 +188,13 @@ test("On demand reviews, retries and exports MP3s without sending them to Radio"
       await page.locator("#recordingTitle").innerText(),
       "Other stories",
     );
+    await click("#recordingNew");
+    await click('.primary-nav [data-route="/library"]');
+    await click('.primary-nav [data-route="/recordings"]');
     await page.locator("#recordingList").selectOption({ label: "Stories" });
+    await click("#recordingEdit");
+    await click("#recordingCancel");
+    assert.equal(await page.locator("#recordingTitle").innerText(), "Stories");
     await tracks.nth(3).getByText("Dusk").first().waitFor();
     await click('.primary-nav [data-route="/library"]');
     await page.locator("#librarySearch").fill("Sunrise");

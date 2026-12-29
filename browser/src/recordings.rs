@@ -66,6 +66,7 @@ pub fn leave() {
         preview_state();
         if let Some(li) = controls.parent_element() {
             class(&li, "is-current", false);
+            class(&li, "is-playing", false);
         }
         let _ = audio.remove_attribute("src");
         audio.load();
@@ -101,6 +102,7 @@ pub fn route() {
                         .or_else(|| lists.first())
                         .cloned()
                         .unwrap_or_else(fresh);
+                    s.previous = None;
                     s.lists = lists;
                 });
                 render();
@@ -136,11 +138,12 @@ fn item(parent: &str, i: usize, classes: &str) -> Element {
     append(&id(parent), &li);
     li
 }
-fn editor(parent: &str, i: usize, len: usize, label: &str, source: Option<&str>) {
+fn editor(parent: &str, i: usize, len: usize, offset: usize, label: &str, source: Option<&str>) {
     let li = item(parent, i, "");
-    append(&li, &el("span", "tabular", &format!("{:02}", i + 1)));
+    let number = offset + i + 1;
+    append(&li, &el("span", "tabular", &format!("{number:02}")));
     let field = el("input", "text-input", "");
-    attribute(&field, "aria-label", &format!("Title {}", i + 1));
+    attribute(&field, "aria-label", &format!("Title {number}"));
     attribute(&field, "maxlength", "120");
     field.unchecked_ref::<HtmlInputElement>().set_value(label);
     append(&li, &field);
@@ -149,13 +152,13 @@ fn editor(parent: &str, i: usize, len: usize, label: &str, source: Option<&str>)
     let up = icon(
         &tools,
         "up",
-        "Move up",
+        &format!("Move up · {label}"),
         r#"<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>"#,
     );
     let down = icon(
         &tools,
         "down",
-        "Move down",
+        &format!("Move down · {label}"),
         r#"<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>"#,
     );
     toggle(&up, "disabled", i == 0);
@@ -164,7 +167,7 @@ fn editor(parent: &str, i: usize, len: usize, label: &str, source: Option<&str>)
         icon(
             &tools,
             "remove",
-            "Remove file",
+            &format!("Remove file · {label}"),
             r#"<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>"#,
         );
         append(&li, &el("p", "field-hint", name));
@@ -281,6 +284,14 @@ fn render() {
             if adding { "Add more" } else { "Add MP3s" },
         );
         show("recordingReview", adding);
+        text(
+            "recordingReview",
+            if saved {
+                "Append tracks"
+            } else {
+                "Review files"
+            },
+        );
         show(
             "recordingActions",
             adding || s.editing || (!saved && !s.lists.is_empty()),
@@ -296,8 +307,10 @@ fn render() {
         );
         text(
             "recordingHelp",
-            if !saved && !adding {
-                "Choose or drop MP3 files here. Up to 32 MiB each."
+            if adding {
+                "Each MP3 can be up to 20 minutes and 32 MiB."
+            } else if !saved {
+                "Choose or drop MP3s here. Up to 20 minutes and 32 MiB each."
             } else if browsing && !linked {
                 "Home streaming links are disabled on this server."
             } else {
@@ -310,6 +323,7 @@ fn render() {
                 "recordingDraft",
                 i,
                 s.drafts.len(),
+                n,
                 &d.title,
                 Some(&d.file.name()),
             );
@@ -324,7 +338,7 @@ fn render() {
         if !adding {
             for (i, t) in p.tracks.iter().enumerate() {
                 if s.editing {
-                    editor("recordingTracks", i, n, &t.title, None)
+                    editor("recordingTracks", i, n, 0, &t.title, None)
                 } else {
                     track_row(i, t)
                 }
@@ -339,7 +353,7 @@ fn stage(files: FileList) {
     error("");
     let mut items: Vec<_> = (0..files.length()).filter_map(|i| files.get(i)).collect();
     if STATE.with_borrow(|s| s.current.tracks.len() + s.drafts.len() + items.len() > 100) {
-        error("A playlist holds up to 100 recordings.");
+        notify("A playlist holds up to 100 recordings.");
         return;
     }
     let options = js_sys::Object::new();
@@ -414,6 +428,9 @@ fn preview_state() {
         return;
     };
     let paused = audio.paused();
+    if let Ok(Some(row)) = play.closest("li") {
+        class(&row, "is-playing", !paused);
+    }
     play.set_inner_html(if paused {
         crate::icons::PLAY
     } else {
@@ -471,7 +488,7 @@ fn preview(li: &Element, track: &Track) {
                 && audio.error().is_some()
             {
                 leave();
-                error("Couldn’t preview this recording. Check your sign-in and try again.")
+                notify("Couldn’t preview this recording. Check your sign-in and try again.")
             }
         });
     }
@@ -601,14 +618,12 @@ fn save(rotate: Option<String>) {
         show(PROGRESS, false);
         render();
         match result {
-            Ok(()) => text(
-                "recordingStatus",
-                if resetting {
-                    "Old link revoked. Copy the new link to update your devices."
-                } else {
-                    "Playlist saved."
-                },
-            ),
+            Ok(()) => notify(if resetting {
+                "Old link revoked. Copy the new link to update your devices."
+            } else {
+                "Playlist saved."
+            }),
+            Err(e) if resetting => notify(&e),
             Err(e) => {
                 error(&e);
                 if adding {
@@ -622,10 +637,10 @@ fn save(rotate: Option<String>) {
 fn action(li: Element, key: &str, i: usize) {
     error("");
     if matches!(key, "up" | "down" | "remove") {
-        STATE.with_borrow_mut(|s| {
+        let next = STATE.with_borrow_mut(|s| {
             if key == "remove" {
                 s.drafts.remove(i);
-                return;
+                return i.min(s.drafts.len().saturating_sub(1));
             }
             let j = if key == "up" { i - 1 } else { i + 1 };
             if s.editing {
@@ -633,8 +648,14 @@ fn action(li: Element, key: &str, i: usize) {
             } else {
                 s.drafts.swap(i, j)
             }
+            j
         });
         render();
+        let row = format!("#recordingFields li[data-position='{next}']");
+        let target = query(&format!("{row} [data-recording-action='{key}']:enabled"))
+            .or_else(|| query(&format!("{row} button:enabled")))
+            .unwrap_or_else(|| id("recordingChoose"));
+        let _ = target.unchecked_ref::<HtmlElement>().focus();
         return;
     }
     if key == "more" {
@@ -709,6 +730,7 @@ pub fn init() {
         let value = select().value();
         STATE.with_borrow_mut(|s| {
             if let Some(p) = s.lists.iter().find(|p| p.id == value) {
+                s.previous = None;
                 s.current = p.clone()
             }
         });
@@ -758,6 +780,17 @@ pub fn init() {
             return;
         }
         let value = field.unchecked_into::<HtmlInputElement>().value();
+        for (key, label) in [
+            ("up", "Move up"),
+            ("down", "Move down"),
+            ("remove", "Remove file"),
+        ] {
+            if let Ok(Some(b)) = li.query_selector(&format!("[data-recording-action='{key}']")) {
+                let description = format!("{label} · {value}");
+                attribute(&b, "aria-label", &description);
+                attribute(&b, "title", &description);
+            }
+        }
         STATE.with_borrow_mut(|s| {
             if s.editing {
                 s.current.tracks[i].title = value

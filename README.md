@@ -70,17 +70,18 @@ stations and station changes still need a connection.
 
 ## Keep recordings off Radio
 
-Sign in and choose **On demand**. Name a new playlist or select an existing one.
-Drop several MP3s or choose them from your phone. Check the suggested titles and
-numbered order, move files with the arrows, then choose **Add recordings**.
-Files upload in order. If one fails, fix or remove it and retry the remaining
-files. **Edit** changes saved titles and order.
+Sign in and choose **On demand**. Name a new playlist or tap the current
+playlist title to switch playlists. Drop MP3s or choose **Add MP3s**. Check the
+suggested titles and numbered order, move files with the arrows, then choose
+**Add recordings**. Files upload in order. If one fails, fix or remove it and
+retry the remaining files. **Edit** changes saved titles and order.
 
-**Preview** plays only the chosen recording on this page. **Copy link** gives
-one file to a home streaming client. **Export M3U** saves the playlist in order
-with its private links. Keep those links and exports private. Anyone on the
-allowed LAN with a link can play that file. **Reset link** revokes the old URL
-for future requests. Update devices and exports that used it.
+The play button previews one recording on this page. Open its **•••** menu and
+choose **Copy link** to share it with a home streaming client. **Export M3U**
+saves the playlist in order with its private links. Keep those links and exports
+private. Anyone on the allowed LAN with a link can play that file. **Reset
+link** revokes the old URL for future requests. Update devices and exports that
+used it.
 
 The same MP3 validation and upload limits below apply, with up to 100 tracks per
 playlist. Signed-in users see only their own playlists. Song API keys have no
