@@ -21,10 +21,10 @@ pub fn start() {
     // Yoto returns to a fixed callback. Resolve its original view before
     // starting the station poller or loading the rest of the music shell.
     if router::folio() {
+        dom::show("appRail", false);
         router::init();
         return;
     }
-    dom::show("appRail", true);
     lyrics::init();
     library::init();
     downloads::init();

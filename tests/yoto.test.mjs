@@ -1,4 +1,5 @@
 import test from "node:test";
+import { request } from "node:http";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { chromium } from "playwright-core";
@@ -78,6 +79,36 @@ test("Yoto sync is dormant until configured and scoped to one Dad playlist", asy
     const denied = await fetch(url, { method: "POST", headers });
     assert.equal(denied.status, 403);
   }
+});
+
+test("Folio admits only the exact cross-site document navigation", async (t) => {
+  const { base } = await start(t);
+  const entry = "/recordings?folio=1";
+  function visit(path, method = "GET", extra = {}) {
+    // fetch() supplies its own mode. Replay the Android Custom Tab headers.
+    const headers = {
+      "Sec-Fetch-Site": "cross-site",
+      "Sec-Fetch-Mode": "navigate",
+      "Sec-Fetch-Dest": "document",
+      ...extra,
+    };
+    return new Promise((resolve, reject) => {
+      request(base + path, { method, headers }, (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      }).on("error", reject).end();
+    });
+  }
+  assert.equal(await visit(entry), 200);
+  assert.equal(await visit(entry, "GET", { "Sec-Fetch-Site": "same-site" }), 200);
+  for (const path of ["/recordings", entry + "&x=1", "/api/recordings?folio=1"]) {
+    assert.equal(await visit(path), 403);
+  }
+  for (const method of ["POST", "HEAD", "PATCH"]) {
+    assert.equal(await visit(entry, method), 403);
+  }
+  assert.equal(await visit(entry, "GET", { "Sec-Fetch-Dest": "iframe" }), 403);
+  assert.equal(await visit(entry, "GET", { "Sec-Fetch-Mode": "cors" }), 403);
 });
 
 test("Dad sync on phone and desktop reviews art, checks owner-only previews and only submits after confirmation", async (t) => {

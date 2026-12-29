@@ -225,7 +225,15 @@ fn inspect(config: &Config, peer: IpAddr, req: &Request) -> api::Result<(Client,
         .unwrap_or("")
         .to_ascii_lowercase();
     let reject_origin = || Error::new(StatusCode::FORBIDDEN, "cross-origin request forbidden");
+    // Android Custom Tabs mark app launches cross-site. Admit only the
+    // top-level Folio document, never API calls, frames or mutations.
+    let folio_launch = method == Method::GET
+        && path == "/recordings"
+        && req.uri().query() == Some("folio=1")
+        && single(headers, "sec-fetch-mode")? == Some("navigate")
+        && single(headers, "sec-fetch-dest")? == Some("document");
     if matches!(site.as_str(), "cross-site" | "same-site")
+        && !folio_launch
         // Yoto returns the PKCE code in the query of this SSO-protected GET.
         // Only the same-origin POST with the original ticket can redeem it.
         && !(method == Method::GET && path == "/recordings/yoto")
