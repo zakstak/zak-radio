@@ -1,17 +1,17 @@
 # Zak Radio
 
 Zak Radio runs shared radio, saved and temporary stations, a searchable music
-library, and Reader narration. The server uses [Laravel Rust](https://laravel.com/blog/introducing-laravel-for-rust)
-and SQLite. The browser runs Rust compiled to WebAssembly. All three views
-share the same shell and audio element. See [Architecture](ARCHITECTURE.md)
-for the code layout.
+library, Reader narration and private on-demand playlists. The server uses
+[Laravel Rust](https://laravel.com/blog/introducing-laravel-for-rust) and
+SQLite. The browser runs Rust compiled to WebAssembly. Radio, Library and Reader
+share one player. See [Architecture](ARCHITECTURE.md) for the code layout.
 
 ## Run locally
 
-On Linux, install rustup, a C compiler for bundled SQLite, Node 24 or later,
-and npm. The checkout pins Rust 1.99.0. One command installs the locked npm
-dependencies, adds the WebAssembly target and builds both applications. If
-the matching wasm-bindgen CLI is missing, setup installs it in
+On Linux, install rustup, a C compiler for bundled SQLite, Node 24 or later, and
+npm. The checkout pins Rust 1.99.0. One command installs the locked npm
+dependencies, adds the WebAssembly target and builds both applications. If the
+matching wasm-bindgen CLI is missing, setup installs it in
 `target/browser-tools/` for this checkout.
 
 ```bash
@@ -52,20 +52,42 @@ Local endpoints:
 - Radio: <http://127.0.0.1:8793/>
 - Library: <http://127.0.0.1:8793/library>
 - Reader: <http://127.0.0.1:8793/reader>
+- On demand: <http://127.0.0.1:8793/recordings>
 - Readiness: <http://127.0.0.1:8793/health>
 - Process liveness: <http://127.0.0.1:8793/live>
 
 ## Listen offline
 
-Choose **Download** on Radio, in the player, or in a song’s Library menu.
-Open **Library > Downloaded** to search and play saved songs on this device.
-Use **Remove download** in the song menu to free space. **Save MP3** exports
-a separate file. Neither action changes the shared library.
+Choose **Download** on Radio, in the player, or in a song’s Library menu. Open
+**Library > Downloaded** to search and play saved songs on this device. Use
+**Remove download** in the song menu to free space. **Save MP3** exports a
+separate file. Neither action changes the shared library.
 
-Downloads belong to this browser profile or Android app. Clearing site or
-app data removes them, and the browser may reclaim storage when space runs
-low. Reopening offline requires HTTPS or localhost and service worker support.
-Live stations and station changes still need a connection.
+Downloads belong to this browser profile or Android app. Clearing site or app
+data removes them, and the browser may reclaim storage when space runs low.
+Reopening offline requires HTTPS or localhost and service worker support. Live
+stations and station changes still need a connection.
+
+## Keep recordings off Radio
+
+Sign in and choose **On demand**. Name a new playlist or tap the current
+playlist title to switch playlists. Drop MP3s or choose **Add MP3s**. Check the
+suggested titles and numbered order, move files with the arrows, then choose
+**Add recordings**. Files upload in order. If one fails, fix or remove it and
+retry the remaining files. **Edit** changes saved titles and order.
+
+The play button previews one recording on this page. Open its **•••** menu and
+choose **Copy link** to share it with a home streaming client. **Export M3U**
+saves the playlist in order with its private links. Keep those links and exports
+private. Anyone on the allowed LAN with a link can play that file. **Reset
+link** revokes the old URL for future requests. Update devices and exports that
+used it.
+
+The same MP3 validation and upload limits below apply, with up to 100 tracks per
+playlist. Signed-in users see only their own playlists. Song API keys have no
+access. Identical files cannot be added to both collections. Home links are
+disabled until the gateway and server have a matching
+[LAN configuration](docs/deployment.md#private-home-streaming).
 
 ## Add songs
 
@@ -149,11 +171,11 @@ npm test
 ```
 
 The integration tests run the server on disposable volumes and use a local
-Chromium for playback and navigation at desktop and phone widths. Set
-`CHROMIUM` if the executable is outside `/usr/bin/chromium`. Set `RADIO_BIN`
-and `RADIO_STATIC` to exercise a specific executable and asset directory.
-The tests need no live catalog or credentials.
-Run `python3 -m pytest scripts/test_verify_runtime.py` to check the deployment
+Chromium for playback and navigation at desktop and phone widths. Set `CHROMIUM`
+if the executable is outside `/usr/bin/chromium`. Set `RADIO_BIN` and
+`RADIO_STATIC` to exercise a specific executable and asset directory. The tests
+need no live catalog or credentials. Run
+`python3 -m pytest scripts/test_verify_runtime.py` to check the deployment
 verifier.
 
 Rebuild with `npm run build` after editing browser or shared Rust. Generated
@@ -197,9 +219,9 @@ generates a compact Kiln context containing only:
 - a `FROM scratch` Dockerfile;
 - the required Kiln manifest and package integrity metadata.
 
-Install the musl C toolchain (e.g. `musl-tools` on Debian) and the Rust
-target. Run setup above first so the checked-in CSS is current.
-To create a loopback-only package on x86-64, run
+Install the musl C toolchain (e.g. `musl-tools` on Debian) and the Rust target.
+Run setup above first so the checked-in CSS is current. To create a
+loopback-only package on x86-64, run
 
 ```bash
 rustup target add x86_64-unknown-linux-musl
@@ -209,8 +231,8 @@ scripts/verify-release-package.sh "$(dirname "$manifest")"
 
 On a host matching the package architecture, run the following rehearsal with
 the [recovery tools](RECOVERY.md#quiesced-volume-backup) installed. It uses a
-disposable schema-18 database and checks migration, backup, restore and
-tamper detection.
+disposable schema-18 database and checks migration, backup, restore and tamper
+detection.
 
 ```bash
 npm run test:recovery -- "$(dirname "$manifest")"
@@ -258,11 +280,11 @@ The generated directory lives under `.kiln-packages/<RELEASE>` and is ignored by
 Git. The Dockerfile is required by Kiln, but Docker is not used to compile the
 application and no `vendor/` tree is committed or packaged.
 
-Kiln retains music, Reader artifacts, curated metadata, and SQLite under
-`/data/zak-radio`. The image runs as namespace UID 0 under rootless Podman and
-rejects real host-root execution. `/live` reports process liveness; `/health`
-remains 503 until the full retained-data audit passes. Require `/health` before
-promoting a route.
+Kiln retains music, recordings, Reader artifacts, curated metadata, and SQLite
+under `/data/zak-radio`. The image runs as namespace UID 0 under rootless Podman
+and rejects real host-root execution. `/live` reports process liveness;
+`/health` remains 503 until the full retained-data audit passes. Require
+`/health` before promoting a route.
 
 See [ARCHITECTURE](ARCHITECTURE.md) for package and data boundaries and
 [RECOVERY](RECOVERY.md) before moving, migrating, backing up, or restoring data.

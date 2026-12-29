@@ -51,6 +51,13 @@ pub(super) fn prepare(app: &App, song: Song, duration: f64) -> Result<Pending> {
     if let Some(track) = current.tracks.iter().find(|t| t.audio_sha256 == sha) {
         return Err(Error::duplicate(&track.id, &track.title));
     }
+    if app.recordings.load().contains(&sha) {
+        return Err(Error::coded(
+            StatusCode::CONFLICT,
+            "private_recording",
+            "private recordings cannot be added to the music library",
+        ));
+    }
     if current.tracks.len() >= MAX_TRACKS {
         return Err(conflict(
             "the library is full. Ask the service owner to free space",

@@ -20,6 +20,7 @@ pub fn web(route: &mut Router) {
     route.get("/", shell);
     route.get("/reader", shell);
     route.get("/library", shell);
+    route.get("/recordings", shell);
     route.get("/offline.js", offline);
     route.get("/static/{*file}", asset);
     route.get("/health", health::health);
@@ -61,6 +62,8 @@ async fn missing(app: Extension<App>, uri: Uri, method: Method) -> Result<Respon
         || [
             "/api",
             "/media/",
+            "/listen",
+            "/recording-preview",
             "/reader-media/",
             "/reader-image/",
             "/reader-source/",
@@ -71,7 +74,7 @@ async fn missing(app: Extension<App>, uri: Uri, method: Method) -> Result<Respon
     {
         return Err(Error::missing());
     }
-    let status = if matches!(uri.path(), "/reader/" | "/library/") {
+    let status = if matches!(uri.path(), "/reader/" | "/library/" | "/recordings/") {
         200
     } else {
         404

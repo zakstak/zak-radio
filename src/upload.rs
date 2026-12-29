@@ -1,5 +1,6 @@
 //! Listener uploads. Authentication and admission precede reading any song bytes.
-mod form;
+pub(crate) mod form;
+pub(crate) use keys::Owner;
 mod keys;
 mod storage;
 
@@ -28,7 +29,7 @@ use crate::{
     mp3,
 };
 
-const MAX_AUDIO_BYTES: usize = 32 << 20;
+pub(crate) const MAX_AUDIO_BYTES: usize = 32 << 20;
 const MAX_LYRICS_BYTES: usize = 64 << 10;
 const SCHEMA_URL: &str = "/api/song-upload/openapi.json";
 
@@ -112,10 +113,7 @@ async fn add_song(
     let _guard = cancel.clone().drop_guard();
     let worker = app.clone();
     let (permit, pending) = tokio::task::spawn_blocking(move || {
-        let duration = panic::catch_unwind(|| decode(&song.audio, &cancel))
-            .ok()
-            .flatten()
-            .ok_or_else(invalid_audio)?;
+        let duration = validate(&song.audio, &cancel)?;
         storage::prepare(&worker, song, duration).map(|pending| (permit, pending))
     })
     .await
@@ -132,6 +130,13 @@ async fn add_song(
     Ok(json_response(Json(json!({"track": track})))
         .with_status(StatusCode::CREATED)
         .with_header("location", location))
+}
+
+pub(crate) fn validate(audio: &[u8], cancel: &CancellationToken) -> Result<f64> {
+    panic::catch_unwind(|| decode(audio, cancel))
+        .ok()
+        .flatten()
+        .ok_or_else(invalid_audio)
 }
 
 fn invalid_audio() -> Error {

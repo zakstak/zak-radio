@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: $0 [--output DIRECTORY] [--arch amd64|arm64] [--timed-lyrics-root DIRECTORY] [--upload-identity-header HEADER] [--allowed-hosts HOSTS --allowed-origins ORIGINS --trusted-proxies NETWORKS --trusted-ingress NETWORKS]" >&2
+  echo "usage: $0 [--output DIRECTORY] [--arch amd64|arm64] [--timed-lyrics-root DIRECTORY] [--upload-identity-header HEADER] [--recording-lan CIDR] [--allowed-hosts HOSTS --allowed-origins ORIGINS --trusted-proxies NETWORKS --trusted-ingress NETWORKS]" >&2
   exit 2
 }
 
@@ -17,6 +17,7 @@ trusted_proxies=""
 trusted_ingress="*"
 timed_lyrics_root=""
 upload_identity_header=""
+recording_lan=""
 deployment_configured=0
 
 while [[ "$#" -gt 0 ]]; do
@@ -56,6 +57,11 @@ while [[ "$#" -gt 0 ]]; do
       deployment_configured=1
       shift 2
       ;;
+    --recording-lan)
+      [[ $# -ge 2 ]] || usage
+      recording_lan="$2"
+      shift 2
+      ;;
     --upload-identity-header)
       [[ "$#" -ge 2 ]] || usage
       upload_identity_header="$2"
@@ -76,7 +82,7 @@ if [[ -n "$timed_lyrics_root" ]]; then
   [[ -d "$timed_lyrics_root" && "$timed_lyrics_root" != "/" ]] || usage
   if find "$timed_lyrics_root" -mindepth 1 \
     \( -type l -o -type d -o \( ! -type f ! -type d \) -o \
-    -type f ! -name '*.json' \) -print -quit | grep -q .; then
+    -type f ! -name '*.json' \) -print -quit | grep . >/dev/null; then
     echo "timed lyrics bundle must contain only flat regular JSON files" >&2
     exit 1
   fi
@@ -94,10 +100,15 @@ fi
 [[ -z "$trusted_proxies" || "$trusted_proxies" =~ ^[A-Fa-f0-9.,:/]+$ ]] || usage
 [[ "$trusted_ingress" == "*" || "$trusted_ingress" =~ ^[A-Fa-f0-9.,:/]+$ ]] || usage
 
+recording_args=""
+if [[ -n "$recording_lan" ]]; then
+  [[ "$recording_lan" =~ ^[0-9.]+/[0-9]+$ && -n "$upload_identity_header" ]] || usage
+  recording_args=", \"--recording-lan\", \"$recording_lan\""
+fi
 if [[ -n "$upload_identity_header" ]]; then
   [[ "$upload_identity_header" =~ ^[Xx]-[A-Za-z0-9-]+$ && ${#upload_identity_header} -le 100 && -n "$trusted_proxies" ]] || usage
   case "${upload_identity_header,,}" in
-    x-real-ip | x-kiln-ingress | x-forwarded-*) usage ;;
+    x-real-ip | x-kiln-ingress | x-radio-link | x-forwarded-*) usage ;;
   esac
 fi
 
@@ -148,7 +159,7 @@ if [[ "$target" != "$(uname -m)-unknown-linux-musl" ]]; then
 fi
 for source_dir in src shared browser/src static; do
   if find "$repo_root/$source_dir" -mindepth 1 \
-    \( -type l -o \( ! -type f ! -type d \) \) -print -quit | grep -q .; then
+    \( -type l -o \( ! -type f ! -type d \) \) -print -quit | grep . >/dev/null; then
     echo "$source_dir package inputs must contain only regular files and directories" >&2
     exit 1
   fi
@@ -178,6 +189,7 @@ source_identity="$scratch/SOURCE.IDENTITY"
     printf 'allowed_origins=%s\n' "$allowed_origins"
     printf 'trusted_proxies=%s\n' "$trusted_proxies"
     printf 'trusted_ingress=%s\n' "$trusted_ingress"
+    printf 'recording_lan=%s\n' "$recording_lan"
     printf 'upload_identity_header=%s\n' "$upload_identity_header"
     if [[ -n "$timed_lyrics_root" ]]; then
       printf 'timed_lyrics=bundled\n'
@@ -259,7 +271,7 @@ ENV ZAK_RADIO_METADATA_ROOT=/data/zak-radio \\
 EXPOSE 8787
 USER 0:0
 ENTRYPOINT ["/zak-radio"]
-CMD ["--host", "0.0.0.0", "--port", "8787", "--allowed-hosts", "$allowed_hosts", "--allowed-origins", "$allowed_origins", "--trusted-proxies", "$trusted_proxies", "--trusted-ingress", "$trusted_ingress", "--upload-identity-header", "$upload_identity_header"]
+CMD ["--host", "0.0.0.0", "--port", "8787", "--allowed-hosts", "$allowed_hosts", "--allowed-origins", "$allowed_origins", "--trusted-proxies", "$trusted_proxies", "--trusted-ingress", "$trusted_ingress", "--upload-identity-header", "$upload_identity_header"$recording_args]
 EOF
 chmod 0644 "$staging/Dockerfile"
 
@@ -300,7 +312,7 @@ chmod 0644 "$staging/RELEASE" "$staging/PACKAGE.SHA256SUMS"
 
 if [[ -e "$output" ]]; then
   [[ -d "$output" && ! -L "$output" ]] || usage
-  if find "$output" -mindepth 1 -print -quit | grep -q .; then
+  if find "$output" -mindepth 1 -print -quit | grep . >/dev/null; then
     [[ -f "$output/.zak-radio-kiln-package" ]] || {
       echo "refusing to replace non-generated package directory: $output" >&2
       exit 2

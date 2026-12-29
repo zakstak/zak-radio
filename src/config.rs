@@ -66,6 +66,8 @@ pub struct Config {
     pub client_ipv6_prefix: u8,
     #[arg(long, env = "ZAK_RADIO_UPLOAD_IDENTITY_HEADER", default_value = "")]
     pub upload_identity_header: String,
+    #[arg(long, env = "ZAK_RADIO_RECORDING_LAN")]
+    pub recording_lan: Option<ipnet::Ipv4Net>,
     #[arg(long, env = "ZAK_RADIO_DEFER_STARTUP_AUDIT", value_parser = clap::builder::BoolishValueParser::new())]
     pub defer_startup_audit: bool,
     #[arg(long, conflicts_with = "validate_migration_source_volume")]
@@ -173,6 +175,13 @@ impl Config {
             c.reader.is_dir() && c.archive.is_dir(),
             "missing archive or reader directory"
         );
+        let private = c.root.join("recordings");
+        ensure!(
+            [&c.archive, &c.reader, &c.db]
+                .iter()
+                .all(|p| !p.starts_with(&private)),
+            "recordings must be separate from other retained data"
+        );
         if stopped.is_some() {
             c.timed_lyrics = None;
             return Ok(c);
@@ -214,8 +223,20 @@ impl Config {
                     && name.len() <= 100
                     && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
                     && !name.starts_with("x-forwarded-")
-                    && !matches!(name.as_str(), "x-real-ip" | "x-kiln-ingress"),
+                    && !matches!(
+                        name.as_str(),
+                        "x-real-ip" | "x-kiln-ingress" | "x-radio-link"
+                    ),
                 "uploads require a dedicated X- identity header and trusted proxy"
+            );
+        }
+        if let Some(net) = c.recording_lan {
+            ensure!(
+                !name.is_empty()
+                    && net.network().is_private()
+                    && net.broadcast().is_private()
+                    && net.prefix_len() >= 16,
+                "recording links require SSO and a private LAN prefix of /16 or narrower"
             );
         }
         c.upload_identity_header = name;

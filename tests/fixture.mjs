@@ -80,7 +80,12 @@ export function volume() {
 export async function start(
   t,
   root = volume(),
-  { exe = binary, assets = process.env.RADIO_STATIC || "static", archive } = {},
+  {
+    exe = binary,
+    assets = process.env.RADIO_STATIC || "static",
+    archive,
+    recordingLan,
+  } = {},
 ) {
   const reservation = createServer().listen(0, "127.0.0.1");
   await once(reservation, "listening");
@@ -104,6 +109,7 @@ export async function start(
         ZAK_RADIO_METADATA_ROOT: root,
         ZAK_RADIO_ARCHIVE: archive,
         ZAK_RADIO_STATIC: assets,
+        ZAK_RADIO_RECORDING_LAN: recordingLan,
       },
       stdio: "inherit",
     },

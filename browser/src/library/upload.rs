@@ -1,10 +1,6 @@
 use super::*;
-use futures::channel::oneshot;
 use std::cell::Cell;
-use wasm_bindgen::{JsValue, closure::Closure};
-use web_sys::{
-    File, FormData, HtmlFormElement, HtmlTextAreaElement, ProgressEvent, XmlHttpRequest,
-};
+use web_sys::{File, FormData, HtmlFormElement, HtmlTextAreaElement, XmlHttpRequest};
 
 const DIALOG: &str = "songUploadDialog";
 const FORM: &str = "songUploadForm";
@@ -147,41 +143,6 @@ fn status(message: &str) {
     }
 }
 
-// XMLHttpRequest provides progress events while sending the multipart body.
-// The future owns all callbacks until loadend, including error and timeout.
-async fn send(body: &FormData, title: String) -> Result<XmlHttpRequest, JsValue> {
-    let xhr = XmlHttpRequest::new()?;
-    xhr.open("POST", "/api/tracks")?;
-    xhr.set_timeout(150_000);
-    let upload = xhr.upload()?;
-    let progress = Closure::<dyn FnMut(ProgressEvent)>::new(|e: ProgressEvent| {
-        if e.length_computable() && e.total() > 0. {
-            attr(
-                PROGRESS,
-                "value",
-                &(100. * e.loaded() / e.total()).round().to_string(),
-            );
-        }
-    });
-    let sent = Closure::<dyn FnMut()>::new(move || {
-        let _ = id(PROGRESS).remove_attribute("value");
-        status(&format!("Checking “{title}”…"));
-    });
-    let (tx, rx) = oneshot::channel::<()>();
-    let done = Closure::once(move || {
-        let _ = tx.send(());
-    });
-    upload.set_onprogress(Some(progress.as_ref().unchecked_ref()));
-    upload.set_onload(Some(sent.as_ref().unchecked_ref()));
-    xhr.set_onloadend(Some(done.as_ref().unchecked_ref()));
-    xhr.send_with_opt_form_data(Some(body))?;
-    let _ = rx.await;
-    xhr.set_onloadend(None);
-    upload.set_onload(None);
-    upload.set_onprogress(None);
-    Ok(xhr)
-}
-
 fn show_button(key: &str) -> Element {
     let show = button("Show song", "button", "show-song");
     put(&show, "data-track", key);
@@ -281,6 +242,10 @@ async fn finish(request: Option<XmlHttpRequest>) {
             retry = None;
             "The song wasn’t added. Check the title, artist, and lyrics.".into()
         }
+        "private_recording" => {
+            retry = None;
+            "This file belongs to On demand and can’t be added to Radio.".into()
+        }
         "catalog_conflict" | "storage_full" => {
             retry = None;
             "Library is full, so the song wasn’t added. Ask the person who runs Zak Radio to make room.".into()
@@ -319,7 +284,11 @@ async fn submit() {
         text(RESULT, "");
         status(&format!("Uploading “{title}”…"));
         let request = if let Ok(body) = body {
-            send(&body, title).await.ok()
+            api::upload("/api/tracks", &body, PROGRESS, move || {
+                status(&format!("Checking “{title}”…"))
+            })
+            .await
+            .ok()
         } else {
             None
         };

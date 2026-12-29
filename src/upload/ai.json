@@ -65,7 +65,7 @@
     "400": "Read error.code and error.message. Correct invalid_request or invalid_audio before retrying.",
     "401": "Stop. The key is missing, invalid, expired, or revoked, or uploads are disabled.",
     "403": "Stop. The request origin, ingress, or credential scope was rejected.",
-    "409": "For error.code=duplicate_audio, report existing_track_id and finish. The exact audio bytes already exist. For catalog_conflict, ask the service owner to check library capacity.",
+    "409": "For error.code=duplicate_audio, report existing_track_id and finish. The exact audio bytes already exist. For private_recording, stop. This file cannot be published as music. For catalog_conflict, ask the service owner to check library capacity.",
     "413": "Reduce the file or lyrics size before retrying.",
     "429": "Respect Retry-After when present. Use a bounded retry count.",
     "500": "Publication may have completed. Retry only the identical audio bytes, using a bounded retry count.",

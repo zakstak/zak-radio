@@ -1,4 +1,4 @@
-use crate::{api, dom::*, library, player, radio, reader};
+use crate::{api, dom::*, library, player, radio, reader, recordings};
 use gloo_timers::callback::Timeout;
 use std::{cell::RefCell, collections::HashMap};
 use wasm_bindgen::{JsCast, JsValue};
@@ -31,6 +31,7 @@ pub fn path() -> &'static str {
         "/" => "/",
         "/library" | "/library/" => "/library",
         "/reader" | "/reader/" => "/reader",
+        "/recordings" | "/recordings/" => "/recordings",
         _ => "/404",
     }
 }
@@ -223,9 +224,13 @@ fn display(scroll: f64, move_focus: bool) {
     if old == "/reader" && path != "/reader" {
         reader::leave();
     }
+    if old == "/recordings" && path != old {
+        recordings::leave();
+    }
     let item = path == "/reader" && param("item").is_some();
     class(&id("readerView"), "has-item", item);
     let heading = match path {
+        "/recordings" => "recordingHeading",
         "/library" => "libraryViewTitle",
         "/reader" if item => "readerTitle",
         "/reader" => "readerLibraryTitle",
@@ -241,6 +246,7 @@ fn display(scroll: f64, move_focus: bool) {
         );
     }
     match path {
+        "/recordings" => recordings::route(),
         "/library" => library::route(),
         "/reader" => reader::route(),
         "/" => radio::route(),
@@ -287,6 +293,7 @@ pub fn chrome() {
                 format!("{} · Reader", reader::title())
             },
         ),
+        "/recordings" => ("Private playlists".into(), "On demand".into()),
         "/404" => ("Page not found".into(), "Page not found".into()),
         _ => (
             match radio::count() {

@@ -7,6 +7,7 @@ mod files;
 mod guard;
 mod health;
 mod reader;
+mod recordings;
 mod routes;
 mod station;
 mod upload;
@@ -45,6 +46,7 @@ struct Radio {
     catalog: ArcSwap<Catalog>,
     stations: station::Stations,
     reader: reader::Reader,
+    recordings: ArcSwap<recordings::Collection>,
     upload: Arc<Semaphore>,
     limits: Arc<guard::Limits>,
     checks: parking_lot::RwLock<health::Checks>,
@@ -84,6 +86,7 @@ fn main() -> Result<()> {
     files::cleanup(&config.db)?;
     files::budget(&config.root)?;
     let catalog = Catalog::load(&config)?;
+    let recordings = recordings::Collection::load(&config, &catalog)?;
     let mut db = db::open(&config)?;
     reader::reconcile(&mut db, &config)?;
     db::validate(&db)?;
@@ -92,6 +95,7 @@ fn main() -> Result<()> {
     let app = Arc::new(Radio {
         stations: station::Stations::new(&db)?,
         reader: reader::Reader::default(),
+        recordings: ArcSwap::from_pointee(recordings),
         catalog: ArcSwap::from_pointee(catalog),
         config,
         jobs,
@@ -136,6 +140,7 @@ async fn serve(listener: std::net::TcpListener, app: App) -> Result<()> {
                 .routes(routes::web)
                 .routes(station::routes)
                 .routes(reader::routes)
+                .routes(recordings::routes)
                 .routes(upload::routes);
         })
         .try_create()?;

@@ -1,10 +1,10 @@
 use super::*;
 use crate::dom::query;
+use crate::icons::MORE;
 use crate::player::Owner;
 
 const PLAY: &str = r#"<svg class="playback-icon" data-icon="play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6.2v11.6a.8.8 0 0 0 1.2.7l9.3-5.8a.8.8 0 0 0 0-1.4L9.7 5.5a.8.8 0 0 0-1.2.7z"/></svg>"#;
 const PAUSE: &str = r#"<svg class="playback-icon" data-icon="pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5.5" width="4" height="13" rx="1.2"/><rect x="13.5" y="5.5" width="4" height="13" rx="1.2"/></svg>"#;
-const MORE: &str = r#"<svg class="library-dots" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>"#;
 
 fn add_text(parent: &Element, value: &str) {
     let _ = parent.append_with_str_1(value);

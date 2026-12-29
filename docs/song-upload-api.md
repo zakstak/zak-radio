@@ -114,6 +114,7 @@ Use `error.code` for decisions and `error.message` for explanation.
 | 401         | `unauthorized`                     | Use a valid, unexpired key. Uploads may be disabled.                      |
 | 403         | `forbidden`, `insufficient_scope`  | Check ingress, origin, and the requested endpoint.                        |
 | 409         | `duplicate_audio`                  | Use the top-level `existing_track_id`; the song is already present.       |
+| 409         | `private_recording`                | Stop. Private recordings cannot be published as music.                    |
 | 409         | `catalog_conflict`                 | Ask the service owner to check catalog capacity.                          |
 | 413         | `payload_too_large`                | Reduce the file or lyrics size.                                           |
 | 429         | `upload_busy`, `too_many_requests` | Wait for `Retry-After` when supplied.                                     |

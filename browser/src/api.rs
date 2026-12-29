@@ -3,7 +3,7 @@ use gloo_timers::callback::Timeout;
 use serde_json::Value;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{AbortController, RequestInit, Response};
+use web_sys::{AbortController, RequestInit, Response, XmlHttpRequest};
 
 #[derive(Debug, Clone, Default)]
 pub struct Error {
@@ -106,4 +106,49 @@ pub async fn send(method: &str, path: &str, body: Value) -> Result<Value, Error>
         retry_after: header("Retry-After").parse().unwrap_or_default(),
         limit_scope: header("X-Station-Limit-Scope"),
     })
+}
+
+// XMLHttpRequest provides progress events while sending the multipart body.
+// The future owns all callbacks until loadend, including error and timeout.
+pub async fn upload(
+    path: &str,
+    body: &web_sys::FormData,
+    progress_id: &'static str,
+    checking: impl FnMut() + 'static,
+) -> Result<XmlHttpRequest, JsValue> {
+    use crate::dom::{attr, id};
+    use futures::channel::oneshot;
+    use wasm_bindgen::closure::Closure;
+    use web_sys::ProgressEvent;
+    let xhr = XmlHttpRequest::new()?;
+    xhr.open("POST", path)?;
+    xhr.set_timeout(150_000);
+    let upload = xhr.upload()?;
+    let progress = Closure::<dyn FnMut(ProgressEvent)>::new(move |e: ProgressEvent| {
+        if e.length_computable() && e.total() > 0. {
+            attr(
+                progress_id,
+                "value",
+                &(100. * e.loaded() / e.total()).round().to_string(),
+            );
+        }
+    });
+    let mut checking = checking;
+    let sent = Closure::<dyn FnMut()>::new(move || {
+        let _ = id(progress_id).remove_attribute("value");
+        checking();
+    });
+    let (tx, rx) = oneshot::channel::<()>();
+    let done = Closure::once(move || {
+        let _ = tx.send(());
+    });
+    upload.set_onprogress(Some(progress.as_ref().unchecked_ref()));
+    upload.set_onload(Some(sent.as_ref().unchecked_ref()));
+    xhr.set_onloadend(Some(done.as_ref().unchecked_ref()));
+    xhr.send_with_opt_form_data(Some(body))?;
+    let _ = rx.await;
+    xhr.set_onloadend(None);
+    upload.set_onload(None);
+    upload.set_onprogress(None);
+    Ok(xhr)
 }

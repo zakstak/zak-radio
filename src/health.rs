@@ -60,6 +60,7 @@ pub fn validate_stopped(config: &Config, migration_source: bool) -> Result<()> {
     let stop = CancellationToken::new();
     let catalog = Catalog::load(config)?;
     catalog.verify()?;
+    crate::recordings::Collection::load(config, &catalog)?.audit(config, Audit::Full, &stop)?;
     catalog.audit_media(&stop, Audit::Full)?;
     let conn = db::stopped(config, migration_source)?;
     let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
@@ -120,6 +121,12 @@ async fn audit(app: &App, mode: Audit) -> Result<Checks> {
         .all(|name| files::open(&state.config.assets.join(name)).is_ok());
         checks.catalog = catalog.verify().is_ok();
         checks.media = checks.catalog
+            && state
+                .recordings
+                .load()
+                .audit(&state.config, mode, &state.stop)
+                .inspect_err(|_| eprintln!("private recording audit failed"))
+                .is_ok()
             && catalog
                 .audit_media(&state.stop, mode)
                 .inspect_err(|err| eprintln!("media audit: {err:#}"))

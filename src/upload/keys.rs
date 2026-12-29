@@ -102,7 +102,7 @@ pub(super) async fn access(app: &App, client: &Client, headers: &HeaderMap) -> R
 
 // Key management requires a trusted sign-in before the body is read. Handlers
 // only receive the owner hash, including when they query another user's key ID.
-pub(super) struct Owner(String);
+pub(crate) struct Owner(pub String);
 
 impl FromRequestParts<()> for Owner {
     type Rejection = Response;
@@ -117,7 +117,7 @@ impl FromRequestParts<()> for Owner {
                 Error::coded(
                     StatusCode::UNAUTHORIZED,
                     "sign_in_required",
-                    "Sign in to create, list, or revoke upload keys.",
+                    "Sign in to manage your private data.",
                 )
                 .into_response()
             })

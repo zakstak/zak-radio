@@ -42,7 +42,7 @@
       type="font/woff2"
       crossorigin
     />
-    <link rel="stylesheet" href="/static/styles.css?v=32" />
+    <link rel="stylesheet" href="/static/styles.css?v=34" />
     <link rel="stylesheet" href="/static/signal-stack.css?v=3" />
   </head>
   <body>
@@ -128,6 +128,14 @@
                 d="M12 6.5c-2-1.6-4.6-2-7.5-1.5v13c2.9-.5 5.5-.1 7.5 1.5 2-1.6 4.6-2 7.5-1.5V5c-2.9-.5-5.5-.1-7.5 1.5zM12 6.5v13"
               ></path></svg
             ><span>Reader</span></a
+          >
+          <a
+            class="primary-nav-link zs-nav__item"
+            data-route="/recordings"
+            href="/recordings"
+            ><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 6h16M4 12h8M4 18h6M15 11v10l7-5z"></path></svg
+            ><span>On demand</span></a
           >
         </nav>
         <div class="product-context zs-context">
@@ -1663,6 +1671,112 @@
             >
           </li>
         </ul>
+      </section>
+      <section
+        id="recordingsView"
+        data-view="/recordings"
+        class="reader-view view-panel"
+        aria-labelledby="recordingHeading"
+        hidden
+      >
+        <header class="recording-head">
+          <h2 id="recordingHeading" class="view-title" tabindex="-1">
+            On demand
+          </h2>
+          <button id="recordingNew" class="button" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            New playlist
+          </button>
+        </header>
+        <p class="view-lede">Private playlists. Never played on Radio.</p>
+        <fieldset id="recordingFields" hidden>
+          <div id="recordingDrop">
+            <div class="recording-album">
+              <div id="recordingCover" aria-hidden="true"></div>
+              <div class="recording-info">
+                <div id="recordingPicker">
+                  <h3 class="section-heading" id="recordingTitle"></h3>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                  <select
+                    id="recordingList"
+                    aria-label="Switch playlist"
+                  ></select>
+                </div>
+                <label class="field" id="recordingNameLabel"
+                  >Playlist name
+                  <input
+                    class="text-input"
+                    id="recordingName"
+                    maxlength="120"
+                    placeholder="Name your playlist"
+                  />
+                </label>
+                <p id="recordingCount" class="reader-count tabular"></p>
+              </div>
+              <input
+                id="recordingFiles"
+                type="file"
+                accept=".mp3,audio/mpeg"
+                multiple
+                hidden
+              />
+              <div class="recording-tools">
+                <button id="recordingChoose" class="button">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                  <span id="recordingChooseLabel">Add MP3s</span>
+                </button>
+                <button
+                  id="recordingEdit"
+                  class="button"
+                  aria-label="Edit playlist"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"
+                    />
+                  </svg>
+                  Edit
+                </button>
+                <button
+                  id="recordingExport"
+                  class="button"
+                  title="Download a private M3U playlist"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+                  </svg>
+                  Export M3U
+                </button>
+              </div>
+            </div>
+            <p id="recordingHelp" class="field-hint"></p>
+            <h3 id="recordingReview" class="section-heading">Review files</h3>
+            <ol id="recordingDraft" class="recording-editor"></ol>
+            <ol id="recordingTracks" aria-label="Recordings"></ol>
+          </div>
+          <progress
+            id="recordingProgress"
+            max="100"
+            aria-label="Upload progress"
+            hidden
+          ></progress>
+          <p role="status" id="recordingStatus" class="field-hint"></p>
+          <p role="alert" id="recordingError" class="field-error"></p>
+          <div class="sheet-actions" id="recordingActions">
+            <button class="button-quiet" id="recordingCancel">Cancel</button>
+            <button class="button is-primary" id="recordingSave">
+              Add recordings
+            </button>
+          </div>
+        </fieldset>
+        <p role="alert" id="recordingLoadError" class="field-error"></p>
+        <button id="recordingRetry" class="button" hidden>Retry</button>
       </section>
     </main>
 

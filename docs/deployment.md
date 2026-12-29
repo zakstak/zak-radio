@@ -77,7 +77,8 @@ without SSO. Bearer requests to the upload and capability endpoints reach the
 app's key validation. Requests with no cookie or credential reach the same
 validation. Key management and other application routes retain SSO. The gateway
 discards supplied identity headers on the agent route and permits 33 MiB bodies
-only on the upload route.
+on the two upload routes. The internal auth check accepts the same
+Content-Length without forwarding request bodies.
 
 Before activating this configuration through the Pyre owner lane, run its
 isolated gateway test on a host with nginx and Python 3:
@@ -91,6 +92,69 @@ no production TLS keys, sockets, identities, or data volumes. The owner must
 preserve the exact current gateway file, reject unexpected live-file changes,
 validate the complete nginx configuration, and reload the existing service. On
 validation or reload failure, restore the preserved file before retrying.
+
+## Private home streaming
+
+Zak Radio owns the recording format, management API and link validation. Kiln
+owns the always-on Music service, private application ingress, package and
+retained volume. Pyre owns the LAN, DNS, TLS and gateway changes. Publishing the
+app and activating the gateway are separate operations. Keep the current gateway
+and card unchanged until their respective rollouts are authorized.
+
+1. Confirm the actual device subnet and the address nginx sees. The candidate
+   gateway allows only `192.168.4.0/22`, the home route observed from Forge.
+   Verify this includes the player and excludes guest, public and forwarded
+   traffic. Reject a shared proxy or NAT that hides the client. Keep the private
+   listener, firewall, DNS and certificate chain. Never open a public port, add
+   a blanket SSO exception or trust a client-supplied address.
+2. Run `scripts/test-song-upload-gateway.sh`. It substitutes isolated loopback
+   addresses and checks allowed and denied sources, forged headers, sign-in,
+   path shape, method restrictions, forwarding and log redaction. Run `npm test`
+   for application and browser coverage. Rehearse backup and restore with
+   `npm run test:recovery -- PACKAGE_DIRECTORY`.
+3. Add `--recording-lan 192.168.4.0/22` and
+   `--upload-identity-header X-Zakstak-Authenticated-User` to the routed package
+   command above, preserving exact live ingress peers and the lyrics bundle.
+   Match any owner-approved subnet correction in both configurations. The server
+   option also accepts `ZAK_RADIO_RECORDING_LAN`. It requires one private IPv4
+   prefix of /16 or narrower. Omitting it disables link reads and export.
+   Management and preview always require trusted SSO.
+4. Use the backup, publication and nginx activation procedures above. Confirm
+   the gateway overwrites identity on the authenticated routes and sends only
+   canonical, query-free `GET` or `HEAD` requests for one 256-bit link through
+   the LAN exception. It rewrites the URI to `/private-stream`, strips
+   credentials and forwards the capability in `X-Radio-Link` with `X-Real-IP`
+   and range headers. Kiln must preserve those headers. External requests to the
+   internal path must return 404. Keep request URLs, headers, response bodies
+   and exports out of diagnostics, access logs and caches.
+5. Start with a disposable MP3. From the device LAN without cookies or auth
+   headers, verify trusted HTTPS and DNS, HEAD length, full GET byte equality,
+   `audio/mpeg`, resume with `Range: bytes=100-` (206), and a range past EOF
+   (416 with the complete size). Check denial from outside that LAN. Reset the
+   test link and verify the old one returns 404. Recheck signed-out management
+   redirects, signed-in preview, normal Radio and health. On failure, close the
+   exception first and restore the preserved gateway. Keep the retained volume
+   and use the qualified previous package if needed. A pre-feature binary cannot
+   enforce the private digest exclusion. Suspend song uploads during such a
+   rollback.
+
+### Moving a linked audio card after approval
+
+Use **On demand** to import the original files privately in numbered order.
+Compare each stream with its original from the home network. Do not place
+recordings, artwork, private URLs, card IDs or authorization data in the
+repository, test fixtures, shell history or release package.
+
+Use supported Yoto Developer API access with fresh authorization. Read the
+existing private playlist again, retain a secure rollback copy and match the
+chapter order, titles, cover and display icons. Stop on any unexpected change.
+Update only the stream URLs in that playlist, preserving its ID, `type: stream`
+and `format: mp3`. Never upload audio to Yoto, create another playlist or relink
+the card. Read back and compare the metadata. Test the physical card with the
+workstation server and phone off, including a chapter change and a resume.
+Restore the saved metadata if validation fails and recheck the prior source's
+availability. Streaming requires the home network and the always-on service.
+Offline downloads are unverified.
 
 ## November 6, 2026 release checkpoint
 
