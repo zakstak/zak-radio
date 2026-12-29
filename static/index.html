@@ -42,7 +42,7 @@
       type="font/woff2"
       crossorigin
     />
-    <link rel="stylesheet" href="/static/styles.css?v=32" />
+    <link rel="stylesheet" href="/static/styles.css?v=33" />
     <link rel="stylesheet" href="/static/signal-stack.css?v=3" />
   </head>
   <body>
@@ -128,6 +128,14 @@
                 d="M12 6.5c-2-1.6-4.6-2-7.5-1.5v13c2.9-.5 5.5-.1 7.5 1.5 2-1.6 4.6-2 7.5-1.5V5c-2.9-.5-5.5-.1-7.5 1.5zM12 6.5v13"
               ></path></svg
             ><span>Reader</span></a
+          >
+          <a
+            class="primary-nav-link zs-nav__item"
+            data-route="/recordings"
+            href="/recordings"
+            ><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 6h16M4 12h8M4 18h6M15 11v10l7-5z"></path></svg
+            ><span>On demand</span></a
           >
         </nav>
         <div class="product-context zs-context">
@@ -1663,6 +1671,79 @@
             >
           </li>
         </ul>
+      </section>
+      <section
+        id="recordingsView"
+        data-view="/recordings"
+        class="view-panel"
+        aria-labelledby="recordingHeading"
+        hidden
+      >
+        <h2 id="recordingHeading" tabindex="-1">On demand</h2>
+        <p class="recording-hint">
+          Private playlists for home streaming. These recordings never play on
+          Radio.
+        </p>
+        <fieldset id="recordingFields" hidden>
+          <div class="recording-toolbar">
+            <label id="recordingPicker"
+              >Playlist<select id="recordingList"></select
+            ></label>
+            <button id="recordingNew" class="button" aria-label="New playlist">
+              New
+            </button>
+            <button
+              id="recordingEdit"
+              class="button"
+              aria-label="Edit playlist"
+            >
+              Edit
+            </button>
+            <button id="recordingExport" class="button">Export M3U</button>
+          </div>
+          <label id="recordingNameLabel"
+            >Playlist name<input
+              id="recordingName"
+              maxlength="120"
+              placeholder="Name your playlist"
+          /></label>
+          <div id="recordingDrop">
+            <input
+              id="recordingFiles"
+              type="file"
+              accept=".mp3,audio/mpeg"
+              multiple
+              hidden
+            />
+            <button id="recordingChoose" class="button">Choose MP3s</button>
+            <span class="recording-hint"
+              >or drop files here · 32 MiB and 20 minutes each</span
+            >
+          </div>
+          <h3 id="recordingReview">Review files</h3>
+          <ol id="recordingDraft"></ol>
+          <div class="recording-toolbar" id="recordingActions">
+            <button class="button is-primary" id="recordingSave">
+              Add recordings
+            </button>
+            <button class="button" id="recordingCancel">Cancel</button>
+          </div>
+          <progress
+            id="recordingProgress"
+            max="100"
+            aria-label="Upload progress"
+            hidden
+          ></progress>
+          <p role="status" id="recordingStatus"></p>
+          <p role="alert" id="recordingError"></p>
+          <div id="recordingSaved">
+            <h3 id="recordingCount"></h3>
+            <p class="recording-hint" id="recordingSharing"></p>
+            <ol id="recordingTracks"></ol>
+          </div>
+        </fieldset>
+        <p role="alert" id="recordingLoadError"></p>
+        <button id="recordingRetry" class="button" hidden>Retry</button>
       </section>
     </main>
 

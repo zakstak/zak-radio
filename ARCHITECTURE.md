@@ -2,27 +2,35 @@
 
 ## Server
 
-`src/main.rs` starts [Laravel Rust](https://laravel.com/blog/introducing-laravel-for-rust),
-registers route groups and runs the station clock and health monitor under
-Tokio. The outer HTTP guard validates the immediate peer, forwarded host,
-origin, upload scope and request limits before Laravel dispatches a handler.
+`src/main.rs` starts
+[Laravel Rust](https://laravel.com/blog/introducing-laravel-for-rust), registers
+route groups and runs the station clock and health monitor under Tokio. The
+outer HTTP guard validates the immediate peer, forwarded host, origin, upload
+scope and request limits before Laravel dispatches a handler.
 
 - `src/db/` and `src/schema.sql` own schema version 19, earlier migrations,
-  integrity checks and pre-migration backups. A dedicated thread owns one
-  SQLite WAL connection for application queries. Async handlers submit work
-  over a bounded channel. Audits read a separate WAL snapshot.
-  Each transaction ends on that thread before the caller receives its result.
+  integrity checks and pre-migration backups. A dedicated thread owns one SQLite
+  WAL connection for application queries. Async handlers submit work over a
+  bounded channel. Audits read a separate WAL snapshot. Each transaction ends on
+  that thread before the caller receives its result.
 - `src/station/` owns playback, queue, station membership, reactions and live
-  updates. Subscribers receive complete snapshots so a slow listener can
-  safely skip intermediate revisions.
+  updates. Subscribers receive complete snapshots so a slow listener can safely
+  skip intermediate revisions.
 - `src/catalog/` and `src/upload/` validate the library and publish uploads.
   Readers hold a consistent catalog through an atomic reference swap.
+- `src/recordings/` publishes a separate private index. Playlist ownership uses
+  the hash of the trusted SSO identity. The index stores random per-file
+  capabilities separately from recording IDs. Recording IDs contain a colon,
+  which song IDs cannot contain. Neither station membership nor search reads
+  this index. Music and recording writers share a permit and reject identical
+  audio across collections. Both use the same bounded multipart parser, frame
+  decoder, volume budget and checked file serving.
 - `src/reader/` handles article pagination, narration, progress and images.
   `src/files.rs` serves byte ranges from checked regular files.
 - `src/health.rs` combines periodic data audits with a bounded database probe.
   Startup and stopped-volume checks hash every media file. Healthy instances
-  check sizes every five minutes and rotate through the digests over an hour.
-  A failed media check triggers a full pass on the next cycle.
+  check sizes every five minutes and rotate through the digests over an hour. A
+  failed media check triggers a full pass on the next cycle.
 
 ## Browser
 
@@ -36,13 +44,18 @@ the shared dock, full player and audio element. `radio/`, `library/` and
 browser Media Session API and the
 [Zak Radio Android app's playback bridge](docs/native-playback.md).
 
+`recordings.rs` handles On demand. Its temporary preview element exists only
+after an explicit preview and is removed on navigation. The browser builds M3U
+exports locally. Playlist metadata, link capabilities and recordings stay out of
+the song download store and service worker cache.
+
 `downloads.rs` manages device-local songs. `static/downloads.js` checks the
-audio digest and size and commits each MP3, its metadata and optional artwork
-as one IndexedDB record. The player matches the catalog URL including its
-digest, then holds the local blob URL until playback switches sources.
-`src/offline.js` is the service worker served at `/offline.js`. It installs
-the app shell on the first download and falls back to it on network failure.
-API responses and live station state stay out of the offline cache.
+audio digest and size and commits each MP3, its metadata and optional artwork as
+one IndexedDB record. The player matches the catalog URL including its digest,
+then holds the local blob URL until playback switches sources. `src/offline.js`
+is the service worker served at `/offline.js`. It installs the app shell on the
+first download and falls back to it on network failure. API responses and live
+station state stay out of the offline cache.
 
 The shared crate supplies search matching and MP3 frame checks to both server
 and browser. The browser build optimizes the WebAssembly with Binaryen and
@@ -65,6 +78,7 @@ Kiln volume uses this archive directory:
 ```text
 suno-organized-2026-06-27/
 reader-library/
+recordings/       # optional, created on first upload
 station.sqlite3
 curated-tracks.json
 ```
@@ -72,11 +86,19 @@ curated-tracks.json
 Local or newly imported volumes may name the archive `music-library/`; the
 service always receives its exact location through `ZAK_RADIO_ARCHIVE`.
 
-Kiln packaging compiles the static musl server before publication, compresses the
-executable to satisfy Kiln's per-file upload limit, then generates a small
+The recordings directory is private (0700). It contains 0600 MP3s and a bounded
+`playlists.json` index. Each update syncs new audio before replacing the index
+atomically. A crash can leave an unreachable file. Startup and stopped-volume
+validation check the index, IDs, catalog separation and referenced media.
+Existing schema 19 needs no migration. Back up the entire volume together.
+Protect snapshots like credentials. Restoring an older index can reactivate
+links revoked after the snapshot.
+
+Kiln packaging compiles the static musl server before publication, compresses
+the executable to satisfy Kiln's per-file upload limit, then generates a small
 offline build context containing that executable archive, runtime browser
-assets, the optional timed-lyrics bundle, and a `FROM scratch` Dockerfile.
-The image needs no Rust, Node or SQLite installation.
+assets, the optional timed-lyrics bundle, and a `FROM scratch` Dockerfile. The
+image needs no Rust, Node or SQLite installation.
 
 Kiln runs the image under rootless Podman. The process uses namespace UID 0 so
 the retained bind mount maps to Kiln's unprivileged host account, and startup

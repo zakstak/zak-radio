@@ -184,7 +184,7 @@
             }
           },
           "409": {
-            "description": "duplicate_audio includes existing_track_id. Other catalog_conflict errors indicate library limits.",
+            "description": "duplicate_audio includes existing_track_id. private_recording forbids publishing this file as music. catalog_conflict indicates library limits.",
             "content": {
               "application/json": {
                 "schema": {

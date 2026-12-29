@@ -9,6 +9,7 @@ mod native;
 mod player;
 mod radio;
 mod reader;
+mod recordings;
 mod router;
 mod services;
 
@@ -20,6 +21,7 @@ pub fn start() {
     library::init();
     downloads::init();
     reader::init();
+    recordings::init();
     radio::init();
     router::init();
     services::init();

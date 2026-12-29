@@ -33,7 +33,7 @@ fn read_error(error: MultipartError) -> Error {
     if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
         too_large()
     } else {
-        invalid(format!("read song form: {}", error.body_text()))
+        invalid(format!("read upload form: {}", error.body_text()))
     }
 }
 
@@ -43,10 +43,13 @@ fn has_type(value: Option<&HeaderValue>, expected: &[u8]) -> bool {
         .is_some_and(|kind| kind.trim_ascii().eq_ignore_ascii_case(expected))
 }
 
-pub(super) async fn read(mut request: Request) -> Result<Song> {
+pub(crate) async fn fields(
+    mut request: Request,
+    recording: bool,
+) -> Result<HashMap<String, Vec<u8>>> {
     let headers = request.headers();
     if !has_type(headers.get(header::CONTENT_TYPE), b"multipart/form-data") {
-        return Err(invalid("choose an MP3 file and submit the song form"));
+        return Err(invalid("choose an MP3 file and submit the upload form"));
     }
     if headers
         .get(header::CONTENT_LENGTH)
@@ -58,35 +61,37 @@ pub(super) async fn read(mut request: Request) -> Result<Song> {
     DefaultBodyLimit::max(MAX_REQUEST_BYTES).apply(&mut request);
     let mut form = Multipart::from_request(request, &())
         .await
-        .map_err(|_| invalid("the song form is incomplete"))?;
+        .map_err(|_| invalid("the upload form is incomplete"))?;
     let mut fields = HashMap::new();
     while let Some(mut field) = form.next_field().await.map_err(read_error)? {
         if !has_type(
             field.headers().get(header::CONTENT_DISPOSITION),
             b"form-data",
         ) {
-            return Err(invalid("the song form contains an unsupported field"));
+            return Err(invalid("the upload form contains an unsupported field"));
         }
         let name = field.name().unwrap_or_default().to_owned();
         if fields.contains_key(&name) {
             return Err(invalid(format!("only one {name} field is allowed")));
         }
         let file = field.file_name().unwrap_or_default();
-        let limit = match name.as_str() {
-            "title" | "artist" => {
+        let limit = match (recording, name.as_str()) {
+            (_, "title")
+            | (false, "artist")
+            | (true, "name" | "playlist" | "request" | "revision") => {
                 if !file.is_empty() {
-                    return Err(invalid("title and artist must be text"));
+                    return Err(invalid("metadata must be text"));
                 }
                 512
             }
-            "lyrics" => MAX_LYRICS_BYTES,
-            "audio" => {
+            (false, "lyrics") => MAX_LYRICS_BYTES,
+            (_, "audio") => {
                 if !file.to_ascii_lowercase().ends_with(".mp3") {
                     return Err(invalid("audio must be an MP3 file ending in .mp3"));
                 }
                 MAX_AUDIO_BYTES
             }
-            _ => return Err(invalid("the song form contains an unsupported field")),
+            _ => return Err(invalid("the upload form contains an unsupported field")),
         };
         let mut data = Vec::new();
         while let Some(chunk) = field.chunk().await.map_err(read_error)? {
@@ -98,6 +103,11 @@ pub(super) async fn read(mut request: Request) -> Result<Song> {
         fields.insert(name, data);
     }
 
+    Ok(fields)
+}
+
+pub(super) async fn read(request: Request) -> Result<Song> {
+    let mut fields = fields(request, false).await?;
     let text = |name: &str| {
         std::str::from_utf8(fields.get(name).map_or(&[], Vec::as_slice))
             .ok()

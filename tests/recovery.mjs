@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { volume, start } from "./fixture.mjs";
+import { volume, start, tone } from "./fixture.mjs";
 
 test("the packaged binary can migrate, snapshot, restore and reject a modified backup", async (t) => {
   assert.ok(process.argv[2], "pass the release package directory");
@@ -55,6 +55,23 @@ test("the packaged binary can migrate, snapshot, restore and reject a modified b
     () => run("scripts/with-volume-lock.py", source, "--", "true"),
     /retained volume is active/,
   );
+  const recording = new FormData();
+  for (const [key, value] of Object.entries({
+    name: "Fixture",
+    title: "Private tone",
+    playlist: "a".repeat(32),
+    revision: "0",
+    request: "b".repeat(32),
+  }))
+    recording.set(key, value);
+  recording.set("audio", new Blob([tone]), "fixture.mp3");
+  const saved = await fetch(service.base + "/api/recordings/audio", {
+    method: "POST",
+    headers: { "X-Identity": "fixture" },
+    body: recording,
+  });
+  assert.equal(saved.status, 201);
+  const track = (await saved.json()).tracks[0];
   await service.stop();
   assert.equal(
     readdirSync(source).filter((f) =>
@@ -100,6 +117,14 @@ test("the packaged binary can migrate, snapshot, restore and reject a modified b
     readFileSync(join(restored, "station.sqlite3")),
     readFileSync(join(snapshot, "volume/station.sqlite3")),
   );
+  assert.deepEqual(
+    readFileSync(join(restored, "recordings/playlists.json")),
+    readFileSync(join(source, "recordings/playlists.json")),
+  );
+  const media = join(restored, "recordings", track.id.slice(2) + ".mp3");
+  assert.deepEqual(readFileSync(media), tone);
+  appendFileSync(media, "changed");
+  assert.throws(() => run(exe, "--validate-volume", restored));
   assert.throws(restore, /refusing to overwrite restore receipt/);
   appendFileSync(
     join(snapshot, "volume/reader-library/test/audio.mp3"),

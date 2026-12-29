@@ -120,7 +120,7 @@ impl Limits {
     fn admit(self: &Arc<Self>, address: &str, kind: Kind, path: &str) -> api::Result<Permit> {
         let (key, limit, seconds) = match (kind, path) {
             (Kind::Events, _) => ("events", 24, 60),
-            (Kind::Write, "/api/tracks") => ("upload", 20, 3600),
+            (Kind::Write, "/api/tracks" | "/api/recordings/audio") => ("upload", 20, 3600),
             (Kind::Write, "/api/song-upload/keys") => ("keys", 20, 3600),
             (Kind::Write, "/api/stations") => ("stations", 20, 3600),
             (Kind::Write, "/api/reader/playback") => ("progress", 240, 60),
@@ -268,7 +268,9 @@ fn inspect(config: &Config, peer: IpAddr, req: &Request) -> api::Result<(Client,
     if read
         && let Some(range) = single(headers, "range")?
         && (range.len() > 200 || range.contains(','))
-        && !(path.starts_with("/reader-media/")
+        && !(path == "/private-stream"
+            || path.starts_with("/recording-preview/")
+            || path.starts_with("/reader-media/")
             || path.starts_with("/media/") && path.ends_with("/audio"))
     {
         return Err(Error::new(
@@ -288,6 +290,8 @@ fn inspect(config: &Config, peer: IpAddr, req: &Request) -> api::Result<(Client,
         Kind::Assets
     } else if [
         "/media/",
+        "/private-stream",
+        "/recording-preview/",
         "/reader-media/",
         "/reader-source/",
         "/reader-image/",

@@ -28,6 +28,7 @@ PY
 # mock app. No production socket, identity, TLS key or data volume is opened.
 sed \
   -e "s/listen 10.0.1.110:443 ssl;/listen 127.0.0.1:$radio_front_port;/g" \
+  -e 's|allow 192.168.4.0/22;|allow 127.0.0.1;|' \
   -e '/ssl_certificate/d' \
   -e "s|proxy_pass http://127.0.0.1:4183;|proxy_pass http://127.0.0.1:$radio_auth_port;|g" \
   -e "s|proxy_pass http://unix:/run/saga-kiln-https/routes.sock:;|proxy_pass http://127.0.0.1:$radio_upstream_port;|g" \
@@ -58,7 +59,7 @@ http {
     server {
         listen 127.0.0.1:$radio_upstream_port;
         location / {
-            return 200 '{"path":"\$uri","method":"\$request_method","authorization":"\$http_authorization","identity":"\$http_x_zakstak_authenticated_user","cookie":"\$http_cookie"}';
+            return 200 '{"path":"\$uri","method":"\$request_method","authorization":"\$http_authorization","identity":"\$http_x_zakstak_authenticated_user","cookie":"\$http_cookie","range":"\$http_range","link":"\$http_x_radio_link","real":"\$http_x_real_ip"}';
         }
     }
 }
@@ -67,6 +68,7 @@ EOF
 nginx -t -p "$radio_test_root/" -c "$radio_test_root/nginx.conf"
 nginx -p "$radio_test_root/" -c "$radio_test_root/nginx.conf"
 python3 - "$radio_front_port" <<'PY'
+import http.client
 import json
 import sys
 import urllib.error
@@ -112,5 +114,31 @@ sso = {'Cookie': 'session=fixture', 'X-Zakstak-Authenticated-User': 'forged'}
 for path, method in [('/api/song-upload', 'GET'), ('/api/song-upload/keys', 'GET'), ('/api/tracks', 'POST')]:
     result = request(path, method, sso, b'x' if method == 'POST' else None)
     assert result['identity'] == 'fixture-user' and result['authorization'] == '' and result['cookie'] == ''
+for path, method in [('/recordings','GET'),('/api/recordings','GET'),('/api/recordings','PATCH'),
+                     ('/api/recordings/audio','POST'),('/recording-preview/demo','GET')]:
+    request(path, method, bearer, status=302)
+    result = request(path, method, {**sso, 'X-Radio-Link':'forged'}, b'x' * 20000 if method=='POST' else None)
+    assert result['identity']=='fixture-user' and result['link']==''
+key = 'b' * 64
+path = '/listen/' + key + '.mp3'
+headers = {**sso, **bearer, 'X-Real-IP':'203.0.113.9', 'Range':'bytes=7-', 'X-Radio-Link':'forged'}
+result = request(path, headers=headers)
+assert result['path']=='/private-stream' and result['link']==key
+assert result['range']=='bytes=7-' and result['real']=='127.0.0.1'
+assert not any(result[k] for k in ('cookie','identity','authorization'))
+request(path,'HEAD')
+request(path,'POST',status=405)
+# A forged address must not get a second loopback client past the allowlist.
+outside = http.client.HTTPConnection('127.0.0.1', int(sys.argv[1]), timeout=5, source_address=('127.0.0.2',0))
+outside.request('GET', path, headers={'Host':'music.home.zakstak.com', 'X-Real-IP':'127.0.0.1'})
+assert outside.getresponse().status == 403
+outside.close()
+count += 1
+for bad in ['/listen','/listen/',path+'?q=1',path+'/',path.replace('b','%62',1),'/private-stream']:
+    request(bad,headers=headers,status=404)
 print(f'PASS: {count} gateway requests with isolated SSO and app fixtures')
 PY
+if grep -q '/listen/' "$radio_test_root/error.log"; then
+  echo "private media path leaked to the gateway error log" >&2
+  exit 1
+fi

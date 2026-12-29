@@ -203,7 +203,7 @@ html
   outline-offset: revert-layer;
 }
 
-/* Phones: the three destinations move to a tab bar at the bottom, within
+/* Phones: the destinations move to a tab bar at the bottom, within
    reach of the thumb and stacked with the player and notifications. The
    header keeps the app switcher, the name, and the connection. */
 
@@ -1569,7 +1569,7 @@ html:root[data-zs-theme="radio"] {
     height: var(--tabbar-height);
     min-height: 0;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0;
     padding: 0 max(4px, var(--safe-right)) var(--safe-bottom)
       max(4px, var(--safe-left));
@@ -7376,4 +7376,147 @@ html
   .not-found-link span {
     @apply text-[13px] leading-5 text-radio-muted;
   }
+}
+
+/* Private playlists */
+#recordingsView {
+  max-width: 840px;
+  margin: 0 auto;
+  padding: clamp(24px, 5vw, 56px) clamp(16px, 4vw, 32px)
+    calc(40px + var(--bottom-chrome) + var(--notice-space));
+}
+#recordingHeading {
+  font: 400 clamp(32px, 4vw, 44px) / 1.2 var(--font-serif);
+  margin-bottom: 8px;
+}
+#recordingsView h3 {
+  font: 600 18px/1.4 var(--font-sans);
+  margin: 28px 0 4px;
+}
+.recording-hint,
+.recording-file {
+  color: var(--zs-frost-low);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#recordingsView fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 24px 0 0;
+  padding: 0;
+}
+.recording-toolbar,
+#recordingDrop,
+.recording-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+#recordingsView label {
+  display: grid;
+  flex: 1 1 210px;
+  gap: 6px;
+  min-width: 0;
+  color: var(--zs-frost-mid);
+  font-size: 14px;
+}
+#recordingNameLabel,
+#recordingActions,
+#recordingStatus:not(:empty),
+#recordingError:not(:empty),
+#recordingLoadError:not(:empty),
+#recordingRetry,
+#recordingProgress {
+  margin-top: 16px;
+}
+#recordingsView :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--zs-radius-control);
+  background: var(--zs-surface);
+  color: var(--zs-frost);
+  font-size: 16px;
+}
+#recordingDrop {
+  margin-top: 20px;
+  padding: 20px 12px;
+  border: 1px dashed var(--field-line);
+  border-radius: var(--zs-radius-control);
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 12px;
+}
+#recordingDrop.is-over {
+  background: var(--shared-tint);
+  border-color: var(--zs-signal);
+}
+#recordingsView li {
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 14px;
+  border-bottom: 1px solid var(--zs-line);
+  padding: 14px 0;
+  overflow-wrap: anywhere;
+}
+#recordingsView li > span:first-child {
+  font: 13px var(--font-mono);
+  color: var(--zs-frost-low);
+}
+#recordingsView li audio {
+  width: 100%;
+  grid-column: 2 / -1;
+  color-scheme: dark;
+}
+.recording-tools .button {
+  min-width: 44px;
+  padding: 0 10px;
+}
+#recordingStatus {
+  color: var(--zs-signal-readable);
+}
+#recordingError,
+#recordingLoadError {
+  color: #ffb3a9;
+  overflow-wrap: anywhere;
+}
+#recordingProgress {
+  width: 100%;
+  accent-color: var(--zs-signal);
+}
+@media (max-width: 639px) {
+  .recording-tools {
+    grid-column: 2 / -1;
+  }
+  #recordingsView li {
+    grid-template-columns: 2ch minmax(0, 1fr);
+    gap: 10px;
+  }
+  .recording-toolbar label {
+    flex-basis: 100%;
+  }
+  .recording-toolbar .button {
+    flex: 1 0 auto;
+    padding-inline: 9px;
+  }
+  .recording-tools .button {
+    padding-inline: 8px;
+  }
+  #recordingDrop {
+    padding-block: 12px;
+    gap: 8px;
+  }
+}
+
+.recording-tools [data-recording-action="up"],
+.recording-tools [data-recording-action="down"] {
+  font-size: 20px;
+}
+#recordingStatus {
+  overflow-wrap: anywhere;
 }
