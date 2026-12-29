@@ -40,6 +40,8 @@ struct Recording {
     link: String,
     sha: String,
     bytes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    seconds: Option<u32>,
 }
 
 pub fn routes(route: &mut laravel::routing::Router) {
@@ -96,7 +98,7 @@ impl Playlist {
             .iter()
             .map(|t| {
                 json!({
-                    "id":t.id,"title":t.title,
+                    "id":t.id,"title":t.title,"seconds":t.seconds,
                     "path":app.config.recording_lan.map(|_|format!("/listen/{}.mp3",t.link))
                 })
             })
@@ -201,7 +203,7 @@ async fn add(
                 "A playlist holds up to 100 recordings.",
             ));
         }
-        upload::validate(&audio, &cancel)?;
+        let duration = upload::validate(&audio, &cancel)?;
         let id = format!("r:{}", hex::encode(rand::random::<[u8; 16]>()));
         p.tracks.push(Recording {
             request: key,
@@ -210,6 +212,7 @@ async fn add(
             link: new_link(),
             sha,
             bytes: audio.len() as u64,
+            seconds: Some(duration.round().max(1.) as u32),
         });
         p.revision += 1;
         let result = p.view(&app);

@@ -12,9 +12,11 @@ test("On demand reviews, retries and exports MP3s without sending them to Radio"
     executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
   });
   t.after(() => browser.close());
-  for (const width of [1366, 360]) {
+  for (const width of [1366, 390, 320]) {
     const page = await browser.newPage({
       viewport: { width, height: 830 },
+      isMobile: width < 600,
+      hasTouch: width < 600,
       extraHTTPHeaders: { "X-Identity": "listener-" + width },
     });
     const errors = [];
@@ -38,15 +40,13 @@ test("On demand reviews, retries and exports MP3s without sending them to Radio"
     );
     await click('.primary-nav [data-route="/recordings"]');
     await page.locator("#recordingName").fill("Stories");
-    await page
-      .locator("#recordingFiles")
-      .setInputFiles(
-        ["10 - Moon", "2_Sun", "1. Dawn"].map((name) => ({
-          name: name + ".mp3",
-          mimeType: "audio/mpeg",
-          buffer: tone,
-        })),
-      );
+    await page.locator("#recordingFiles").setInputFiles(
+      ["10 - Moon", "2_Sun", "1. Dawn"].map((name) => ({
+        name: name + ".mp3",
+        mimeType: "audio/mpeg",
+        buffer: tone,
+      })),
+    );
     const draft = page.locator("#recordingDraft input");
     assert.deepEqual(
       await draft.evaluateAll((fields) => fields.map((f) => f.value)),
@@ -74,16 +74,35 @@ test("On demand reviews, retries and exports MP3s without sending them to Radio"
     assert.ok(
       await page.evaluate(() => !document.querySelector("#audio").paused),
     );
-    await tracks.first().getByText("Copy link").click();
+    const menu = async (index, label) => {
+      const row = tracks.nth(index);
+      await row.getByRole("button", { name: /More options/ }).click();
+      const bounds = await row.locator(":popover-open").boundingBox();
+      assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width);
+      await row.getByRole("button", { name: label }).click();
+    };
+    assert.equal(
+      await page.locator("#recordingDraft input:visible").count(),
+      0,
+    );
+    assert.equal(
+      await tracks.first().getByText("Copy link").isVisible(),
+      false,
+    );
+    assert.equal(
+      await tracks.first().locator(".track-card-art svg").count(),
+      1,
+    );
+    await menu(0, "Copy link");
     const link = await page.evaluate(() => window.copied);
     assert.ok(link.startsWith(base + "/listen/"));
     await click("#recordingEdit");
     await tracks.first().locator("input").fill("Morning");
     await tracks.first().getByRole("button", { name: "Move down" }).click();
     await click("#recordingSave");
-    await tracks.nth(1).getByText("Morning").waitFor();
+    await tracks.nth(1).getByText("Morning").first().waitFor();
     await page.reload();
-    await tracks.nth(1).getByText("Morning").waitFor();
+    await tracks.nth(1).getByText("Morning").first().waitFor();
     const download = page.waitForEvent("download");
     await click("#recordingExport");
     const m3u = readFileSync(await (await download).path(), "utf8")
@@ -104,9 +123,23 @@ test("On demand reviews, retries and exports MP3s without sending them to Radio"
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     );
-    await tracks.first().getByText("Preview").click();
+    await tracks
+      .first()
+      .getByRole("button", { name: "Preview Sunrise" })
+      .click();
     await page.waitForFunction(
       () => document.querySelector("#recordingTracks audio")?.currentTime > 0,
+    );
+    await page.getByRole("button", { name: "Pause preview" }).click();
+    assert.ok(
+      await page.locator("#recordingTracks audio").evaluate((a) => a.paused),
+    );
+    await page.locator("#recordingSeek").press("Home");
+    await page.locator("#recordingSeek").press("ArrowRight");
+    assert.ok(
+      await page
+        .locator("#recordingTracks audio")
+        .evaluate((a) => a.currentTime > 0),
     );
     await page.locator("#recordingDrop").evaluate((drop, bytes) => {
       const dataTransfer = new DataTransfer();
@@ -120,14 +153,29 @@ test("On demand reviews, retries and exports MP3s without sending them to Radio"
       );
     }, Array.from(tone));
     await click("#recordingSave");
-    await tracks.nth(3).getByText("Dusk").waitFor();
+    await tracks.nth(3).getByText("Dusk").first().waitFor();
     page.once("dialog", (d) => d.accept());
-    await tracks.nth(1).getByText("Reset link").click();
+    await menu(1, "Reset link");
     await page.getByText(/Old link revoked/).waitFor();
-    await tracks.nth(1).getByText("Copy link").click();
+    await menu(1, "Copy link");
     assert.ok((await page.evaluate(() => window.copied)) !== link);
     await click("#recordingNew");
-    await page.locator("#recordingName").waitFor();
+    await page.locator("#recordingName").fill("Other stories");
+    await page.locator("#recordingFiles").setInputFiles({
+      name: "More.mp3",
+      mimeType: "audio/mpeg",
+      buffer: tone,
+    });
+    await click("#recordingSave");
+    await page.getByRole("heading", { name: "Other stories" }).waitFor();
+    await click("#recordingNew");
+    await click("#recordingCancel");
+    assert.equal(
+      await page.locator("#recordingTitle").innerText(),
+      "Other stories",
+    );
+    await page.locator("#recordingList").selectOption({ label: "Stories" });
+    await tracks.nth(3).getByText("Dusk").first().waitFor();
     await click('.primary-nav [data-route="/library"]');
     await page.locator("#librarySearch").fill("Sunrise");
     assert.equal(

@@ -42,7 +42,7 @@
       type="font/woff2"
       crossorigin
     />
-    <link rel="stylesheet" href="/static/styles.css?v=33" />
+    <link rel="stylesheet" href="/static/styles.css?v=34" />
     <link rel="stylesheet" href="/static/signal-stack.css?v=3" />
   </head>
   <body>
@@ -1675,58 +1675,90 @@
       <section
         id="recordingsView"
         data-view="/recordings"
-        class="view-panel"
+        class="reader-view view-panel"
         aria-labelledby="recordingHeading"
         hidden
       >
-        <h2 id="recordingHeading" tabindex="-1">On demand</h2>
-        <p class="recording-hint">
-          Private playlists for home streaming. These recordings never play on
-          Radio.
-        </p>
+        <header class="recording-head">
+          <h2 id="recordingHeading" class="view-title" tabindex="-1">
+            On demand
+          </h2>
+          <button id="recordingNew" class="button" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            New playlist
+          </button>
+        </header>
+        <p class="view-lede">Private playlists. Never played on Radio.</p>
         <fieldset id="recordingFields" hidden>
-          <div class="recording-toolbar">
-            <label id="recordingPicker"
-              >Playlist<select id="recordingList"></select
-            ></label>
-            <button id="recordingNew" class="button" aria-label="New playlist">
-              New
-            </button>
-            <button
-              id="recordingEdit"
-              class="button"
-              aria-label="Edit playlist"
-            >
-              Edit
-            </button>
-            <button id="recordingExport" class="button">Export M3U</button>
-          </div>
-          <label id="recordingNameLabel"
-            >Playlist name<input
-              id="recordingName"
-              maxlength="120"
-              placeholder="Name your playlist"
-          /></label>
           <div id="recordingDrop">
-            <input
-              id="recordingFiles"
-              type="file"
-              accept=".mp3,audio/mpeg"
-              multiple
-              hidden
-            />
-            <button id="recordingChoose" class="button">Choose MP3s</button>
-            <span class="recording-hint"
-              >or drop files here · 32 MiB and 20 minutes each</span
-            >
-          </div>
-          <h3 id="recordingReview">Review files</h3>
-          <ol id="recordingDraft"></ol>
-          <div class="recording-toolbar" id="recordingActions">
-            <button class="button is-primary" id="recordingSave">
-              Add recordings
-            </button>
-            <button class="button" id="recordingCancel">Cancel</button>
+            <div class="recording-album">
+              <div id="recordingCover" aria-hidden="true"></div>
+              <div class="recording-info">
+                <div id="recordingPicker">
+                  <h3 class="section-heading" id="recordingTitle"></h3>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                  <select
+                    id="recordingList"
+                    aria-label="Switch playlist"
+                  ></select>
+                </div>
+                <label class="field" id="recordingNameLabel"
+                  >Playlist name
+                  <input
+                    class="text-input"
+                    id="recordingName"
+                    maxlength="120"
+                    placeholder="Name your playlist"
+                  />
+                </label>
+                <p id="recordingCount" class="reader-count tabular"></p>
+              </div>
+              <input
+                id="recordingFiles"
+                type="file"
+                accept=".mp3,audio/mpeg"
+                multiple
+                hidden
+              />
+              <div class="recording-tools">
+                <button id="recordingChoose" class="button">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                  <span id="recordingChooseLabel">Add MP3s</span>
+                </button>
+                <button
+                  id="recordingEdit"
+                  class="button"
+                  aria-label="Edit playlist"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"
+                    />
+                  </svg>
+                  Edit
+                </button>
+                <button
+                  id="recordingExport"
+                  class="button"
+                  title="Download a private M3U playlist"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+                  </svg>
+                  Export M3U
+                </button>
+              </div>
+            </div>
+            <p id="recordingHelp" class="field-hint"></p>
+            <h3 id="recordingReview" class="section-heading">Review files</h3>
+            <ol id="recordingDraft" class="recording-editor"></ol>
+            <ol id="recordingTracks" aria-label="Recordings"></ol>
           </div>
           <progress
             id="recordingProgress"
@@ -1734,15 +1766,16 @@
             aria-label="Upload progress"
             hidden
           ></progress>
-          <p role="status" id="recordingStatus"></p>
-          <p role="alert" id="recordingError"></p>
-          <div id="recordingSaved">
-            <h3 id="recordingCount"></h3>
-            <p class="recording-hint" id="recordingSharing"></p>
-            <ol id="recordingTracks"></ol>
+          <p role="status" id="recordingStatus" class="field-hint"></p>
+          <p role="alert" id="recordingError" class="field-error"></p>
+          <div class="sheet-actions" id="recordingActions">
+            <button class="button-quiet" id="recordingCancel">Cancel</button>
+            <button class="button is-primary" id="recordingSave">
+              Add recordings
+            </button>
           </div>
         </fieldset>
-        <p role="alert" id="recordingLoadError"></p>
+        <p role="alert" id="recordingLoadError" class="field-error"></p>
         <button id="recordingRetry" class="button" hidden>Retry</button>
       </section>
     </main>

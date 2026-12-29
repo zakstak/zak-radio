@@ -22,6 +22,7 @@ struct Track {
     id: String,
     title: String,
     path: Option<String>,
+    seconds: Option<u32>,
 }
 #[derive(Clone)]
 struct Draft {
@@ -36,6 +37,7 @@ struct State {
     drafts: Vec<Draft>,
     editing: bool,
     busy: bool,
+    previous: Option<String>,
 }
 thread_local! {static STATE:RefCell<State>=RefCell::default();}
 const API: &str = "/api/recordings";
@@ -58,8 +60,16 @@ fn error(message: &str) {
     text("recordingStatus", "");
 }
 pub fn leave() {
-    if let Some(audio) = query("#recordingTracks audio") {
-        let _ = audio.unchecked_ref::<HtmlAudioElement>().pause();
+    let audio = preview_audio();
+    if let Some(controls) = audio.parent_element() {
+        let _ = audio.pause();
+        preview_state();
+        if let Some(li) = controls.parent_element() {
+            class(&li, "is-current", false);
+        }
+        let _ = audio.remove_attribute("src");
+        audio.load();
+        controls.remove();
         audio.remove();
     }
 }
@@ -68,6 +78,7 @@ pub fn route() {
         return;
     }
     show("recordingRetry", false);
+    show("recordingNew", false);
     show("recordingFields", false);
     text("recordingLoadError", "");
     error("");
@@ -110,41 +121,119 @@ pub fn route() {
     });
 }
 
-fn row(parent: &str, i: usize, label: &str, editable: bool, source: Option<&str>) -> Element {
-    let li = el("li", "", "");
-    attribute(&li, "data-position", &i.to_string());
-    append(&li, &el("span", "", &(i + 1).to_string()));
-    let content = el("div", "", "");
-    if editable {
-        let field = el("input", "", "");
-        attribute(&field, "aria-label", &format!("Title {}", i + 1));
-        attribute(&field, "maxlength", "120");
-        field.unchecked_ref::<HtmlInputElement>().set_value(label);
-        append(&content, &field);
-        if let Some(name) = source {
-            append(&content, &el("p", "recording-file", name));
-        }
-    } else {
-        content.set_text_content(Some(label))
-    }
-    append(&li, &content);
-    let tools = el("div", "recording-tools", "");
-    append(&li, &tools);
-    append(&id(parent), &li);
-    tools
-}
-fn button(tools: &Element, action: &str, label: &str, disabled: bool) {
-    let b = el("button", "button", label);
+fn icon(tools: &Element, action: &str, label: &str, svg: &str) -> Element {
+    let b = el("button", "icon-button", "");
     attribute(&b, "data-recording-action", action);
-    if action == "up" || action == "down" {
-        attribute(&b, "aria-label", &format!("Move {action}"));
-    }
-    toggle(&b, "disabled", disabled);
+    attribute(&b, "aria-label", label);
+    attribute(&b, "title", label);
+    b.set_inner_html(svg);
     append(tools, &b);
+    b
 }
-fn arrows(tools: &Element, i: usize, len: usize) {
-    button(tools, "up", "↑", i == 0);
-    button(tools, "down", "↓", i + 1 == len);
+fn item(parent: &str, i: usize, classes: &str) -> Element {
+    let li = el("li", classes, "");
+    attribute(&li, "data-position", &i.to_string());
+    append(&id(parent), &li);
+    li
+}
+fn editor(parent: &str, i: usize, len: usize, label: &str, source: Option<&str>) {
+    let li = item(parent, i, "");
+    append(&li, &el("span", "tabular", &format!("{:02}", i + 1)));
+    let field = el("input", "text-input", "");
+    attribute(&field, "aria-label", &format!("Title {}", i + 1));
+    attribute(&field, "maxlength", "120");
+    field.unchecked_ref::<HtmlInputElement>().set_value(label);
+    append(&li, &field);
+    let tools = el("div", "recording-moves", "");
+    append(&li, &tools);
+    let up = icon(
+        &tools,
+        "up",
+        "Move up",
+        r#"<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>"#,
+    );
+    let down = icon(
+        &tools,
+        "down",
+        "Move down",
+        r#"<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>"#,
+    );
+    toggle(&up, "disabled", i == 0);
+    toggle(&down, "disabled", i + 1 == len);
+    if let Some(name) = source {
+        icon(
+            &tools,
+            "remove",
+            "Remove file",
+            r#"<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>"#,
+        );
+        append(&li, &el("p", "field-hint", name));
+    }
+}
+
+fn track_row(i: usize, t: &Track) {
+    let li = item("recordingTracks", i, "track-card is-list");
+    let cover = el("div", "track-card-art", "");
+    append(&cover, &artwork(&json!({"id":t.id})));
+    append(&li, &cover);
+    let body = el("div", "track-card-body", "");
+    append(&body, &el("strong", "track-card-title", &t.title));
+    append(
+        &body,
+        &el(
+            "span",
+            "track-card-meta tabular",
+            &format!("Track {:02}", i + 1),
+        ),
+    );
+    append(&li, &body);
+    let duration = t.seconds.map(|s| time(s.into())).unwrap_or_default();
+    append(&li, &el("span", "track-card-duration tabular", &duration));
+    let tools = el("div", "track-card-actions", "");
+    append(&li, &tools);
+    let play = icon(
+        &tools,
+        "preview",
+        &format!("Preview {}", t.title),
+        crate::icons::PLAY,
+    );
+    class(&play, "track-card-preview", true);
+    attribute(&play, "data-preview", &format!("Preview {}", t.title));
+    if t.path.is_none() {
+        return;
+    }
+    let more = icon(
+        &tools,
+        "more",
+        &format!("More options for {}", t.title),
+        crate::icons::MORE,
+    );
+    class(&more, "track-card-more", true);
+    let target = format!("recordingMenu{i}");
+    attribute(&more, "popovertarget", &target);
+    let menu = el("div", "menu-popover library-menu recording-actions", "");
+    attribute(&menu, "id", &target);
+    attribute(&menu, "popover", "auto");
+    let head = el("div", "library-menu-head", "");
+    append(&head, &el("strong", "", &t.title));
+    append(
+        &head,
+        &el(
+            "span",
+            "",
+            "Anyone on your home network with this link can play the recording.",
+        ),
+    );
+    append(&menu, &head);
+    for (action, label) in [("copy", "Copy link"), ("rotate", "Reset link")] {
+        let b = el("button", "", label);
+        attribute(&b, "data-recording-action", action);
+        attribute(&b, "popovertarget", &target);
+        attribute(&b, "popovertargetaction", "hide");
+        class(&b, "is-danger", action == "rotate");
+        append(&menu, &b);
+    }
+    append(&li, &menu);
 }
 fn render() {
     leave();
@@ -152,38 +241,51 @@ fn render() {
         let p = &s.current;
         let saved = p.revision > 0;
         let adding = !s.drafts.is_empty();
+        let browsing = saved && !adding && !s.editing;
         let linked = p.tracks.first().is_some_and(|t| t.path.is_some());
         let picker = id("recordingList");
         picker.set_text_content(None);
-        for list in s.lists.iter().chain((!saved).then_some(p)) {
-            let option = el(
-                "option",
-                "",
-                if list.revision == 0 {
-                    "New playlist"
-                } else {
-                    &list.name
-                },
-            );
+        for list in &s.lists {
+            let option = el("option", "", &list.name);
             attribute(&option, "value", &list.id);
             append(&picker, &option);
         }
         select().set_value(&p.id);
-        show("recordingPicker", !s.lists.is_empty());
-        toggle(
-            &picker,
-            "disabled",
-            s.editing || adding || s.lists.is_empty(),
-        );
+        text("recordingTitle", &p.name);
+        attr("recordingList", "title", "Switch playlist");
+        show("recordingPicker", saved && !s.editing);
+        toggle(&picker, "disabled", !browsing || s.lists.len() < 2);
         toggle(&id("recordingFields"), "disabled", s.busy);
-        show("recordingNew", saved && !adding && !s.editing);
-        show("recordingEdit", saved && !adding && !s.editing);
-        show("recordingExport", linked && !s.editing && !adding);
+        show("recordingNew", browsing && !s.busy);
+        show("recordingEdit", browsing);
+        show("recordingExport", linked && browsing);
         show("recordingNameLabel", !saved || s.editing);
         input("recordingName").set_value(&p.name);
-        show("recordingDrop", !s.editing);
+        let cover = id("recordingCover");
+        cover.set_text_content(None);
+        append(&cover, &artwork(&json!({"id":p.id})));
+        let n = p.tracks.len();
+        let total: Option<u64> = p.tracks.iter().map(|t| t.seconds.map(u64::from)).sum();
+        let mut count = String::new();
+        if saved && !s.editing {
+            count = format!("{n} track{}", if n == 1 { "" } else { "s" });
+            if let Some(seconds) = total {
+                count.push_str(&format!(" · {}", time(seconds as f64)))
+            }
+        }
+        text("recordingCount", &count);
+        show("recordingChoose", !s.editing);
+        class(&id("recordingChoose"), "is-primary", !adding);
+        text(
+            "recordingChooseLabel",
+            if adding { "Add more" } else { "Add MP3s" },
+        );
         show("recordingReview", adding);
-        show("recordingActions", adding || s.editing);
+        show(
+            "recordingActions",
+            adding || s.editing || (!saved && !s.lists.is_empty()),
+        );
+        show("recordingSave", adding || s.editing);
         text(
             "recordingSave",
             if s.editing {
@@ -192,41 +294,39 @@ fn render() {
                 "Add recordings"
             },
         );
-        show("recordingSaved", saved);
         text(
-            "recordingCount",
-            &format!(
-                "{} recording{}",
-                p.tracks.len(),
-                if p.tracks.len() == 1 { "" } else { "s" }
-            ),
-        );
-        text(
-            "recordingSharing",
-            if s.editing {
-                "Move tracks or edit titles, then save."
-            } else if linked {
-                "Anyone on your home network with a link can play that file. Keep exports private."
-            } else {
+            "recordingHelp",
+            if !saved && !adding {
+                "Choose or drop MP3 files here. Up to 32 MiB each."
+            } else if browsing && !linked {
                 "Home streaming links are disabled on this server."
+            } else {
+                ""
             },
         );
         id("recordingDraft").set_text_content(None);
         for (i, d) in s.drafts.iter().enumerate() {
-            let tools = row("recordingDraft", i, &d.title, true, Some(&d.file.name()));
-            arrows(&tools, i, s.drafts.len());
-            button(&tools, "remove", "Remove", false);
+            editor(
+                "recordingDraft",
+                i,
+                s.drafts.len(),
+                &d.title,
+                Some(&d.file.name()),
+            );
         }
-        id("recordingTracks").set_text_content(None);
-        for (i, t) in p.tracks.iter().enumerate() {
-            let tools = row("recordingTracks", i, &t.title, s.editing, None);
-            if s.editing {
-                arrows(&tools, i, p.tracks.len())
-            } else {
-                button(&tools, "preview", "Preview", false);
-                if linked {
-                    button(&tools, "copy", "Copy link", false);
-                    button(&tools, "rotate", "Reset link", adding);
+        let tracks = id("recordingTracks");
+        tracks.set_text_content(None);
+        tracks.set_class_name(if s.editing {
+            "recording-editor"
+        } else {
+            "track-grid is-list"
+        });
+        if !adding {
+            for (i, t) in p.tracks.iter().enumerate() {
+                if s.editing {
+                    editor("recordingTracks", i, n, &t.title, None)
+                } else {
+                    track_row(i, t)
                 }
             }
         }
@@ -301,16 +401,76 @@ fn export() {
     attribute(&a, "download", "recordings.m3u");
     a.unchecked_into::<HtmlElement>().click();
 }
+// One reusable, detached media element. Only a preview gesture assigns a source.
+thread_local! {
+    static PREVIEW: HtmlAudioElement = el("audio","","").unchecked_into();
+}
+fn preview_audio() -> HtmlAudioElement {
+    PREVIEW.with(Clone::clone)
+}
+fn preview_state() {
+    let audio = preview_audio();
+    let Some(play) = query("#recordingTracks .is-current .track-card-preview") else {
+        return;
+    };
+    let paused = audio.paused();
+    play.set_inner_html(if paused {
+        crate::icons::PLAY
+    } else {
+        crate::icons::PAUSE
+    });
+    let label = if paused {
+        play.get_attribute("data-preview").unwrap_or_default()
+    } else {
+        "Pause preview".into()
+    };
+    attribute(&play, "aria-label", &label);
+    attribute(&play, "title", &label);
+}
+fn preview_position() {
+    let audio = preview_audio();
+    if !audio.is_connected() {
+        return;
+    }
+    let seek = input("recordingSeek");
+    let now = audio.current_time();
+    let length = audio.duration();
+    seek.set_disabled(!length.is_finite());
+    if length.is_finite() {
+        seek.set_max(&length.to_string());
+        seek.set_value_as_number(now);
+        attribute(
+            &seek,
+            "aria-valuetext",
+            &format!("{} of {}", time(now), time(length)),
+        );
+    }
+    text("recordingElapsed", &time(now));
+}
 fn preview(li: &Element, track: &Track) {
-    leave();
+    let audio = preview_audio();
+    if li.class_list().contains("is-current") {
+        if !audio.paused() {
+            let _ = audio.pause();
+            return;
+        }
+    } else {
+        leave();
+        class(li, "is-current", true);
+        let controls = el("div", "recording-seek tabular", "");
+        controls.set_inner_html(r#"<span id="recordingElapsed">0:00</span><input id="recordingSeek" type="range" min="0" value="0" step="0.1" aria-label="Seek preview" disabled>"#);
+        append(&controls, &audio);
+        append(li, &controls);
+        audio.set_src(&format!("/recording-preview/{}", encode(&track.id)));
+    }
     player::stop();
-    let audio = el("audio", "", "").unchecked_into::<HtmlAudioElement>();
-    audio.set_controls(true);
-    audio.set_src(&format!("/recording-preview/{}", encode(&track.id)));
-    append(li, &audio);
     if let Ok(promise) = audio.play() {
         spawn_local(async move {
-            if JsFuture::from(promise).await.is_err() && audio.is_connected() {
+            if JsFuture::from(promise).await.is_err()
+                && audio.is_connected()
+                && audio.error().is_some()
+            {
+                leave();
                 error("Couldn’t preview this recording. Check your sign-in and try again.")
             }
         });
@@ -323,6 +483,7 @@ fn commit(list: List) {
         } else {
             s.lists.push(list.clone())
         }
+        s.previous = None;
         s.current = list;
         s.editing = false;
     });
@@ -476,6 +637,9 @@ fn action(li: Element, key: &str, i: usize) {
         render();
         return;
     }
+    if key == "more" {
+        return;
+    }
     let t = STATE.with_borrow(|s| s.current.tracks[i].clone());
     match key {
         "preview" => preview(&li, &t),
@@ -487,7 +651,7 @@ fn action(li: Element, key: &str, i: usize) {
             {
                 notify("Private link copied.");
             } else {
-                error("Couldn’t copy the link. Allow clipboard access or export the playlist.")
+                notify("Couldn’t copy the link. Allow clipboard access or export the playlist.")
             }
         }),
         "rotate"
@@ -505,9 +669,19 @@ fn action(li: Element, key: &str, i: usize) {
 }
 
 pub fn init() {
+    for event in ["pause", "play", "ended"] {
+        on(&preview_audio(), event, |_| preview_state());
+    }
+    for event in ["timeupdate", "durationchange"] {
+        on(&preview_audio(), event, |_| preview_position());
+    }
+
     click("recordingRetry", |_| route());
     click("recordingNew", |_| {
-        STATE.with_borrow_mut(|s| s.current = fresh());
+        STATE.with_borrow_mut(|s| {
+            s.previous = Some(s.current.id.clone());
+            s.current = fresh()
+        });
         error("");
         render();
         focus(&id("recordingName"));
@@ -522,7 +696,8 @@ pub fn init() {
         STATE.with_borrow_mut(|s| {
             s.drafts.clear();
             s.editing = false;
-            if let Some(p) = s.lists.iter().find(|p| p.id == s.current.id) {
+            let previous = s.previous.take().unwrap_or_else(|| s.current.id.clone());
+            if let Some(p) = s.lists.iter().find(|p| p.id == previous) {
                 s.current = p.clone()
             }
         });
@@ -578,6 +753,10 @@ pub fn init() {
         let Some(field) = closest(&e, "input") else {
             return;
         };
+        if field.id() == "recordingSeek" {
+            preview_audio().set_current_time(input("recordingSeek").value_as_number());
+            return;
+        }
         let value = field.unchecked_into::<HtmlInputElement>().value();
         STATE.with_borrow_mut(|s| {
             if s.editing {

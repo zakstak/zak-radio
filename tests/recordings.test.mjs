@@ -176,6 +176,7 @@ test("private recordings stay outside music, survive restart, and only play by s
   assert.equal((await add(base, playlist, 1, id(), tone, other)).status, 404);
   assert.deepEqual(await (await get(base, other)).json(), { playlists: [] });
   const track = first.tracks[0];
+  assert.equal(track.seconds, 1);
   assert.match(track.path, /^\/listen\/[a-f0-9]{64}\.mp3$/);
   assert.equal((await fetch(base + "/listen/")).status, 404);
   assert.equal((await fetch(base + track.path)).status, 404);
