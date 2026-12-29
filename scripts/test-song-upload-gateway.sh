@@ -115,10 +115,14 @@ for path, method in [('/api/song-upload', 'GET'), ('/api/song-upload/keys', 'GET
     result = request(path, method, sso, b'x' if method == 'POST' else None)
     assert result['identity'] == 'fixture-user' and result['authorization'] == '' and result['cookie'] == ''
 for path, method in [('/recordings','GET'),('/api/recordings','GET'),('/api/recordings','PATCH'),
-                     ('/api/recordings/audio','POST'),('/recording-preview/demo','GET')]:
+                     ('/api/recordings/audio','POST'),('/recording-preview/demo','GET'),
+                     ('/recordings/yoto','GET'),('/api/recordings/yoto/sync','POST')]:
     request(path, method, bearer, status=302)
     result = request(path, method, {**sso, 'X-Radio-Link':'forged'}, b'x' * 20000 if method=='POST' else None)
     assert result['identity']=='fixture-user' and result['link']==''
+for path in ['/api/recordings/yoto/start','/api/recordings/yoto/return']:
+    request(path, 'POST', bearer, status=302)
+    assert request(path, 'POST', sso, b'{}')['identity']=='fixture-user'
 key = 'b' * 64
 path = '/listen/' + key + '.mp3'
 headers = {**sso, **bearer, 'X-Real-IP':'203.0.113.9', 'Range':'bytes=7-', 'X-Radio-Link':'forged'}

@@ -19,7 +19,15 @@ html-escape = "0.2"
 http-body = "1"
 httpdate = "1"
 hyper = { version = "1", features = ["http1", "server"] }
-hyper-util = { version = "0.1", features = ["tokio", "server-graceful", "service"] }
+hyper-util = { version = "0.1", features = [
+  "tokio",
+  "server-graceful",
+  "service",
+] }
+image = { version = "0.25", default-features = false, features = [
+  "jpeg",
+  "png",
+] }
 ipnet = "2"
 laravel = { package = "laravel-rust", version = "0.3.0", default-features = false }
 mime_guess = "2"
@@ -29,7 +37,21 @@ percent-encoding = "2"
 radio-shared = { path = "shared" }
 rand = "0.10"
 regex = "1"
-rusqlite = { version = "0.38", features = ["bundled", "backup", "fallible_uint"] }
+reqwest = { version = "0.13", default-features = false, features = [
+  "rustls",
+  "json",
+  "form",
+] }
+rusqlite = { version = "0.38", features = [
+  "bundled",
+  "backup",
+  "fallible_uint",
+] }
+rustls = { version = "0.23", default-features = false, features = [
+  "aws_lc_rs",
+  "std",
+  "tls12",
+] }
 rustix = { version = "1", features = ["fs"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
@@ -43,6 +65,7 @@ tokio-util = { version = "0.7", features = ["io"] }
 tower = "0.5"
 url = "2"
 walkdir = "2"
+webpki-roots = "1"
 
 [profile.dev]
 debug = 0

@@ -89,6 +89,20 @@ access. Identical files cannot be added to both collections. Home links are
 disabled until the gateway and server have a matching
 [LAN configuration](docs/deployment.md#private-home-streaming).
 
+### Sync Dad to Yoto
+
+After [one-time setup](docs/deployment.md#enable-dad-sync-after-approval), open
+**On demand → Dad → Sync to Yoto** on your home network. Sign in to Yoto, review
+the tracks, optionally select a cover and 16 × 16 PNG chapter icons, then choose
+**Create Dad**. Link the playlist to a card once in the Yoto app.
+
+To add more books, choose **Add MP3s** on Dad and save the new tracks. Choose
+**Sync to Yoto → Update Dad** to send the revised order, titles and home links
+to the same Yoto playlist. Leave artwork blank to keep it. Only the configured
+Dad playlist has this button. The player needs access to your home network. The
+sync sends metadata and selected artwork to Yoto and keeps the audio on Zak
+Radio.
+
 ## Add songs
 
 Signed-in listeners can use **Library > Add song** when the service has an SSO

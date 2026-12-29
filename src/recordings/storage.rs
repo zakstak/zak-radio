@@ -47,6 +47,7 @@ impl Collection {
                     && hex_id(&p.id, 32)
                     && lists.insert(&p.id)
                     && title(&p.name)
+                    && p.yoto.as_ref().is_none_or(yoto::Binding::valid)
                     && (1..u64::MAX).contains(&p.revision)
                     && !p.tracks.is_empty()
                     && p.tracks.len() <= MAX_TRACKS,

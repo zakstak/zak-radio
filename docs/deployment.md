@@ -138,23 +138,72 @@ and card unchanged until their respective rollouts are authorized.
    enforce the private digest exclusion. Suspend song uploads during such a
    rollback.
 
-### Moving a linked audio card after approval
+### Enable Dad sync after approval
 
-Use **On demand** to import the original files privately in numbered order.
-Compare each stream with its original from the home network. Do not place
-recordings, artwork, private URLs, card IDs or authorization data in the
-repository, test fixtures, shell history or release package.
+The Music owner enables this optional integration for one existing local
+playlist. The operator must first verify home streaming above. A player can
+stream only while it can reach the home service. The browser checks one
+anonymous byte range per recording before submitting changes. That check cannot
+establish whether a different device or network can play the clips.
 
-Use supported Yoto Developer API access with fresh authorization. Read the
-existing private playlist again, retain a secure rollback copy and match the
-chapter order, titles, cover and display icons. Stop on any unexpected change.
-Update only the stream URLs in that playlist, preserving its ID, `type: stream`
-and `format: mp3`. Never upload audio to Yoto, create another playlist or relink
-the card. Read back and compare the metadata. Test the physical card with the
-workstation server and phone off, including a chapter change and a resume.
-Restore the saved metadata if validation fails and recheck the prior source's
-availability. Streaming requires the home network and the always-on service.
-Offline downloads are unverified.
+1. Sign in to Zak Radio, create **Dad** in On demand, and import the numbered
+   MP3s. Check titles, order, home links, and SSO with disposable data before
+   using private content. Keep all real audio and art outside the checkout,
+   package, logs and test fixtures.
+2. Register the exact Music HTTPS origin plus `/recordings/yoto` as an allowed
+   callback for the public Yoto developer app. Keep the existing callbacks. Use
+   [authorization code with PKCE](https://yoto.dev/authentication/browser-auth).
+   No client secret, refresh token, device permission or permanent API key is
+   required. The Music process needs DNS and outbound HTTPS to
+   `login.yotoplay.com` and `api.yotoplay.com`. Follow Pyre and Kiln owner
+   procedures for approved changes. Keep SSO on the callback and all sync
+   routes. The reviewed gateway allows a larger multipart body on the sync
+   endpoint for optional images. Rehearse with
+   `scripts/test-song-upload-gateway.sh`.
+3. Back up the volume and follow the Music owner's stopped-volume procedure. In
+   the private recording index, identify the authorized user's **local**
+   playlist ID. Never use a Yoto card ID, an owner hash or a track link here.
+   With the service stopped, place a service-owned, mode 0600 file at
+   `recordings/yoto.json` in the retained volume. Use this shape with actual
+   values supplied privately.
+
+   ```json
+   {
+     "playlist": "<32 lowercase hexadecimal characters>",
+     "client_id": "<public Yoto app client ID>",
+     "origin": "https://music.example.test"
+   }
+   ```
+
+   The origin must exactly match a configured HTTPS origin without a trailing
+   slash. The service reads the file at startup. Missing or invalid settings
+   disable sync. Confirm that only the designated owner and playlist get the
+   button and another signed-in account cannot start a sync.
+
+4. On the home LAN choose **Sync to Yoto**, sign in and review the order. Choose
+   the portrait JPEG and the matching icon for each chapter on the first sync.
+   Confirm **Create Dad** only after verifying there is no existing Dad on that
+   account. Yoto receives titles, stream links, timing, sizes and chosen
+   artwork. The MP3s stay on the home host. Readback verifies the ordered stream
+   metadata and artwork. Once verified, link the new private playlist to a
+   user-selected card once in Yoto. Test playback on the Mini with the phone and
+   workstation off, including chapter changes and resume.
+5. Add or edit tracks locally, then use **Sync to Yoto** and **Update Dad**. The
+   same Yoto playlist ID is reused. Blank image selections keep the existing
+   cover and chapter icons. If a link is revoked, sync again to replace it. A
+   local edit alone never publishes anything.
+
+If a write was interrupted, **Check Dad** reads the remote state without
+publishing. Repeat sync after a successful check to apply outstanding edits. A
+missing bound playlist, a pre-existing unbound Dad or conflicting remote edits
+stop the operation. An unresolved first create stays blocked until the owner
+reconciles the remote account and retained index. Do not blindly retry creation,
+repoint an ID, or restore a stale index. A backup restore can roll back link
+revocations and binding history. Disable sync while reconciling. To turn the
+integration off, remove the optional configuration from the stopped volume,
+preserve the recording index and restart under owner control. Revoke the app
+grant in Yoto if needed. This leaves the playlist and previously shared links
+intact. Disable the gateway exception to stop all streaming.
 
 ## November 6, 2026 release checkpoint
 

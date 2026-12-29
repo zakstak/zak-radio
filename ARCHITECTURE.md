@@ -49,6 +49,26 @@ after an explicit preview and is removed on navigation. The browser builds M3U
 exports locally. Playlist metadata, link capabilities and recordings stay out of
 the song download store and service worker cache.
 
+The optional Dad sync uses a public Yoto client with S256 PKCE. Only
+`GET /recordings/yoto` without a query can return from Yoto across sites. The
+gateway still requires SSO. The browser removes the fragment from history,
+retrieves a separate one-time ticket from session storage and submits the code
+and state to the same origin. The server keeps the verifier and access token in
+memory for up to ten minutes per step. A new login supersedes the old ticket.
+The grant covers a whole MYO account. Zak Radio limits its use to a single
+configured local ID, the owning SSO identity, the trusted home network and one
+bound Yoto playlist. The browser cannot supply a remote card ID or stream URL.
+Requests go to fixed HTTPS endpoints without redirects or retries.
+
+The server journals an intended metadata digest in the recording index before
+writing to Yoto. It verifies the returned card and records the remote ID and
+applied digest after readback. Digests include stable chapter keys, ordered
+titles, images and stream links. Optional images are decoded and re-encoded
+before transfer. Unchanged chapters retain their icons across reordering and
+renaming. A failed readback requires reconciliation before another write. The
+[deployment procedure](docs/deployment.md#enable-dad-sync-after-approval) covers
+configuration, backups and rollback.
+
 `downloads.rs` manages device-local songs. `static/downloads.js` checks the
 audio digest and size and commits each MP3, its metadata and optional artwork as
 one IndexedDB record. The player matches the catalog URL including its digest,

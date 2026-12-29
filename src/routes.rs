@@ -21,6 +21,7 @@ pub fn web(route: &mut Router) {
     route.get("/reader", shell);
     route.get("/library", shell);
     route.get("/recordings", shell);
+    route.get("/recordings/yoto", shell);
     route.get("/offline.js", offline);
     route.get("/static/{*file}", asset);
     route.get("/health", health::health);

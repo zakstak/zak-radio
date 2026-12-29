@@ -1,0 +1,208 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { chromium } from "playwright-core";
+import { start, tone } from "./fixture.mjs";
+
+const origin = "https://radio.example.test";
+const playlist = "a".repeat(32);
+const options = { recordingLan: "192.168.4.0/22", allowedOrigins: origin };
+const identity = { "X-Identity": "fixture-user" };
+const endpoint = "/api/recordings/yoto/";
+
+test("Yoto sync is dormant until configured and scoped to one Dad playlist", async (t) => {
+  const { base, root, stop } = await start(t, undefined, options);
+  for (const id of [playlist, "b".repeat(32)]) {
+    const body = new FormData();
+    for (const [k, v] of Object.entries({
+      playlist: id,
+      name: "Dad",
+      revision: 0,
+      request: id,
+      title: "Example",
+    }))
+      body.set(k, v);
+    body.set("audio", new Blob([tone]), "story.mp3");
+    const r = await fetch(base + "/api/recordings/audio", {
+      method: "POST",
+      headers: identity,
+      body,
+    });
+    assert.equal(r.status, 201);
+    assert.equal((await r.json()).yoto, null);
+  }
+  await stop();
+  writeFileSync(
+    root + "/recordings/yoto.json",
+    JSON.stringify({ playlist, origin, client_id: "public-fixture" }),
+    { mode: 0o600 },
+  );
+  const server = await start(t, root, options);
+  const lists = await (
+    await fetch(server.base + "/api/recordings", { headers: identity })
+  ).json();
+  assert.deepEqual(
+    lists.playlists.map((p) => p.yoto),
+    ["create", null],
+  );
+  const call = (data, headers = {}) =>
+    fetch(server.base + endpoint + "start", {
+      method: "POST",
+      body: JSON.stringify({ id: playlist, revision: 1, ...data }),
+      headers: {
+        ...identity,
+        Origin: origin,
+        "X-Forwarded-Host": "radio.example.test",
+        "Content-Type": "application/json",
+        "X-Real-IP": "192.168.5.12",
+        ...headers,
+      },
+    });
+  assert.equal((await call({}, { "X-Identity": "other" })).status, 404);
+  assert.equal((await call({}, { "X-Real-IP": "203.0.113.8" })).status, 403);
+  assert.equal((await call({ id: "b".repeat(32) })).status, 409);
+  assert.equal((await call({ cardId: "foreign" })).status, 400);
+  assert.equal((await call({ revision: 2 })).status, 409);
+  assert.equal((await call({})).status, 200);
+});
+
+test("Dad sync on phone and desktop reviews art, checks anonymous ranges and only submits after confirmation", async (t) => {
+  const { base } = await start(t);
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
+  });
+  t.after(() => browser.close());
+  for (const width of [390, 1280]) {
+    const p = await browser.newPage({
+      viewport: { width, height: 844 },
+      isMobile: width < 600,
+      hasTouch: width < 600,
+    });
+    p.setDefaultTimeout(5000);
+    const errors = [];
+    p.on("pageerror", (err) => errors.push(err.message));
+    await p.route("https://services.home.zakstak.com/**", (r) => r.abort());
+    const tracks = ["The Lantern", "Across the Lake", "The Way Home"].map(
+      (title, i) => ({
+        id: "r:" + String(i + 1).repeat(32),
+        title,
+        seconds: 143,
+        path: "/listen/" + String(i + 1).repeat(64) + ".mp3",
+      }),
+    );
+    let writes = 0,
+      reads = 0,
+      returned = false;
+    await p.route("**/api/recordings", (r) =>
+      r.fulfill({
+        json: {
+          playlists: [
+            {
+              id: playlist,
+              name: "Dad",
+              revision: 3,
+              tracks,
+              yoto: writes ? "update" : "create",
+            },
+          ],
+        },
+      }),
+    );
+    await p.route("**" + endpoint + "start", (r) =>
+      r.fulfill({
+        json: {
+          ticket: "first-ticket",
+          url: "https://login.yotoplay.com/authorize?fixture=1",
+        },
+      }),
+    );
+    await p.route("https://login.yotoplay.com/**", (r) =>
+      r.fulfill({
+        contentType: "text/html",
+        body:
+          '<a href="' +
+          base +
+          '/recordings/yoto#code=one-use&state=example">Allow</a>',
+      }),
+    );
+    await p.route("**" + endpoint + "return", (r) => {
+      assert.deepEqual(r.request().postDataJSON(), {
+        code: "one-use",
+        state: "example",
+        ticket: "first-ticket",
+      });
+      returned = true;
+      return r.fulfill({
+        json: { id: playlist, revision: 3, ticket: "approved" },
+      });
+    });
+    await p
+      .context()
+      .addCookies([{ url: base, name: "fixture", value: "auth" }]);
+    await p.route("**/listen/**", async (r) => {
+      const headers = await r.request().allHeaders();
+      assert.equal(headers.range, "bytes=0-0");
+      assert.equal(headers.cookie, undefined);
+      if (++reads === 1)
+        return r.fulfill({
+          status: 200,
+          contentType: "text/html",
+          body: "sign in",
+        });
+      return r.fulfill({
+        status: 206,
+        contentType: "audio/mpeg",
+        headers: { "Content-Range": "bytes 0-0/1200" },
+        body: "x",
+      });
+    });
+    await p.route("**" + endpoint + "sync", (r) => {
+      const data = r.request().postDataBuffer().toString();
+      assert.match(data, /approved/);
+      assert.match(data, /name="cover"/);
+      assert.ok(data.includes(tracks[0].id));
+      assert.ok(!data.includes("/listen/"));
+      writes++;
+      return r.fulfill({ json: { result: "created" } });
+    });
+    await p.goto(base + "/recordings");
+    await p.locator("#recordingSync").waitFor();
+    await p.locator("#recordingSync").click();
+    await p.getByText("Allow").click();
+    await p.locator("#yotoSheet").waitFor();
+    assert.ok(returned);
+    assert.equal(p.url(), base + "/recordings");
+    assert.equal(
+      await p.evaluate(() => sessionStorage.getItem("dad-yoto-login")),
+      null,
+    );
+    assert.equal(await p.locator("#yotoImages input").count(), 4);
+    assert.ok(
+      await p
+        .locator("#yotoSheet")
+        .evaluate((s) => s.scrollWidth <= s.clientWidth),
+    );
+    assert.equal(writes, 0);
+    for (const file of [0, 1])
+      await p
+        .locator("#yotoImages input")
+        .nth(file)
+        .setInputFiles({
+          name: "icon.png",
+          mimeType: "image/png",
+          buffer: Buffer.from("image fixture"),
+        });
+    await p.getByRole("button", { name: "Create Dad" }).click();
+    await p.getByText(/Can’t stream/).waitFor();
+    assert.equal(writes, 0);
+    await p.locator("#yotoSend").click();
+    await p
+      .locator("#toast")
+      .getByText(/Dad created/)
+      .waitFor();
+    assert.equal(reads, 4);
+    assert.equal(writes, 1);
+    assert.deepEqual(errors, []);
+    await p.close();
+  }
+});

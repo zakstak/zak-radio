@@ -47,6 +47,7 @@ struct Radio {
     stations: station::Stations,
     reader: reader::Reader,
     recordings: ArcSwap<recordings::Collection>,
+    yoto: recordings::yoto::SyncState,
     upload: Arc<Semaphore>,
     limits: Arc<guard::Limits>,
     checks: parking_lot::RwLock<health::Checks>,
@@ -95,6 +96,10 @@ fn main() -> Result<()> {
     let app = Arc::new(Radio {
         stations: station::Stations::new(&db)?,
         reader: reader::Reader::default(),
+        yoto: recordings::yoto::SyncState::load(&config, &recordings).unwrap_or_else(|_| {
+            eprintln!("Yoto sync disabled. Check the private Yoto configuration and LAN settings.");
+            Default::default()
+        }),
         recordings: ArcSwap::from_pointee(recordings),
         catalog: ArcSwap::from_pointee(catalog),
         config,

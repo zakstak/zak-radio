@@ -42,7 +42,7 @@
       type="font/woff2"
       crossorigin
     />
-    <link rel="stylesheet" href="/static/styles.css?v=34" />
+    <link rel="stylesheet" href="/static/styles.css?v=35" />
     <link rel="stylesheet" href="/static/signal-stack.css?v=3" />
   </head>
   <body>
@@ -1753,6 +1753,14 @@
                   </svg>
                   Export M3U
                 </button>
+                <button class="button" id="recordingSync" hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      d="M20 10a8 8 0 0 0-14-4L3 9m0-6v6h6M4 14a8 8 0 0 0 14 4l3-3m0 6v-6h-6"
+                    />
+                  </svg>
+                  Sync to Yoto
+                </button>
               </div>
             </div>
             <p id="recordingHelp" class="field-hint"></p>
@@ -1780,6 +1788,33 @@
       </section>
     </main>
 
+    <dialog id="yotoSheet" class="sheet" aria-labelledby="yotoTitle">
+      <div class="sheet-body">
+        <h2 id="yotoTitle" class="section-heading">Dad on Yoto</h2>
+        <p class="field-hint">
+          Yoto receives track titles, private home links and any artwork you
+          choose. Audio stays on your home network.
+        </p>
+        <fieldset id="yotoArt">
+          <legend class="field-hint">
+            Optional artwork · Leave blank to keep existing images.
+          </legend>
+          <div id="yotoImages"></div>
+        </fieldset>
+        <progress
+          id="yotoProgress"
+          aria-label="Sending artwork"
+          max="100"
+          hidden
+        ></progress>
+        <p id="yotoStatus" class="field-hint" role="status"></p>
+        <p id="yotoError" class="field-error" role="alert"></p>
+        <div class="sheet-actions">
+          <button id="yotoCancel" class="button-quiet">Cancel</button>
+          <button id="yotoSend" class="button is-primary">Sync Dad</button>
+        </div>
+      </div>
+    </dialog>
     <dialog
       id="stationSheet"
       class="sheet station-sheet"

@@ -1,4 +1,5 @@
 //! Recordings stay out of song state, local downloads and the station player.
+mod yoto;
 use crate::{api, dom::*, player};
 use serde::Deserialize;
 use serde_json::json;
@@ -16,6 +17,7 @@ struct List {
     name: String,
     revision: u64,
     tracks: Vec<Track>,
+    yoto: Option<String>,
 }
 #[derive(Clone, Deserialize)]
 struct Track {
@@ -85,6 +87,7 @@ pub fn route() {
     error("");
     STATE.with_borrow_mut(|s| s.busy = true);
     spawn_local(async {
+        let approved = yoto::returned().await;
         let response = api::get(API).await;
         STATE.with_borrow_mut(|s| s.busy = false);
         match response {
@@ -96,6 +99,9 @@ pub fn route() {
                     return;
                 };
                 STATE.with_borrow_mut(|s| {
+                    if let Some(a) = &approved {
+                        s.current.id = a.id.clone();
+                    }
                     s.current = lists
                         .iter()
                         .find(|p| p.id == s.current.id)
@@ -107,6 +113,9 @@ pub fn route() {
                 });
                 render();
                 show("recordingFields", true);
+                if let Some(a) = approved {
+                    yoto::review(a)
+                }
             }
             Err(e) => {
                 text(
@@ -262,6 +271,7 @@ fn render() {
         show("recordingNew", browsing && !s.busy);
         show("recordingEdit", browsing);
         show("recordingExport", linked && browsing);
+        show("recordingSync", linked && browsing && p.yoto.is_some());
         show("recordingNameLabel", !saved || s.editing);
         input("recordingName").set_value(&p.name);
         let cover = id("recordingCover");
@@ -691,6 +701,7 @@ fn action(li: Element, key: &str, i: usize) {
 }
 
 pub fn init() {
+    yoto::init();
     for event in ["pause", "play", "ended"] {
         on(&preview_audio(), event, |_| preview_state());
     }
